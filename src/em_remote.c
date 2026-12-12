@@ -7,7 +7,7 @@
 /*
  * Remote typing: type a text on another host than the one that asks for it. A client on
  * USB can have it typed on a Bluetooth profile's host, and a client on Bluetooth on the
- * USB host.
+ * USB host or on another profile's host.
  *
  * A job walks through these phases on the system work queue, the context ZMK's own
  * output and profile keys run in:
@@ -30,6 +30,10 @@
  * is connected and the output is Bluetooth all the same, which is the case exactly if
  * Bluetooth is preferred; so the job prefers USB, and Bluetooth again afterwards.
  *
+ * From one Bluetooth profile to another, only the profile changes. For that time the job
+ * has ZMK take no Studio requests over Bluetooth (see em_remote_port_hold_ble_client()),
+ * so the client hears nothing until its own profile is selected again.
+ *
  * The steps are a text someone chose not to store. They stay in RAM, are not logged,
  * and are erased when the job ends or when they were written but never started.
  */
@@ -40,6 +44,7 @@
 #include <zephyr/logging/log.h>
 
 #include <zmk/events/keycode_state_changed.h>
+#include <zmk/studio/core.h>
 
 #include <zmk_editable_macros/em.h>
 #include <zmk_editable_macros/em_remote.h>
@@ -59,6 +64,9 @@ BUILD_ASSERT(RT_MAX_STEPS <= UINT16_MAX, "CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS must 
 /* ZMK queues Bluetooth key reports and looks the connection up when it sends them, so
  * the last release must be on its way before the profile is changed back. */
 #define RT_FLUSH_MS 200
+/* A client on Bluetooth: between no longer taking its requests and selecting another
+ * profile, so that a reply already on its way still goes to the client. */
+#define RT_CLIENT_DRAIN_MS 200
 /* Steps written but not started are erased after this long. */
 #define RT_STAGE_KEEP_MS 30000
 /* After a reset in mid-job: when to put things back, once Bluetooth is up. */
@@ -127,7 +135,12 @@ static struct {
     /* EM_REMOTE_RESTORE_NONE, or the transport to prefer again when the job ends. */
     uint8_t restore_transport;
     bool marker_saved;
+    /* Studio requests over Bluetooth are not being taken, on this job's account. */
+    bool client_held;
     bool key_down;
+    /* The key of the current step was released ahead of its time; see
+     * em_remote_studio_notification_due(). */
+    bool released_early;
     uint32_t down_step;
     int64_t deadline;
     uint32_t rng;
@@ -219,6 +232,7 @@ static void release_key(void) {
 /* Every job ends here. The restore itself happens in complete(), @p flush_ms later. */
 static void begin_finish(enum em_remote_code outcome, uint32_t flush_ms) {
     release_key();
+    rt.released_early = false;
     rt.outcome = outcome;
     set_phase(PH_FINISHING);
     run_in(flush_ms);
@@ -249,6 +263,11 @@ static void complete(void) {
         k_work_reschedule(&marker_remove_work, K_MSEC(RT_MARKER_KEEP_MS));
     }
 #endif
+    /* Last: only now do replies go to the client's host again. */
+    if (rt.client_held) {
+        rt.client_held = false;
+        em_remote_port_hold_ble_client(false);
+    }
 
     k_mutex_lock(&rt_lock, K_FOREVER);
     wipe_steps();
@@ -329,14 +348,31 @@ static void begin_switch(void) {
     }
 
     /* Both were checked when the job was accepted, but a confirm wait lies in between. */
-    if (!em_remote_port_output_is_usb()) {
-        LOG_DBG("rtype: job %u: the output is no longer USB", rt.job);
-        begin_finish(EM_REMOTE_ERR_NOT_USB, 0);
+    bool from_ble = !em_remote_port_output_is_usb();
+
+    if (from_ble && em_remote_port_active_profile() == target) {
+        LOG_DBG("rtype: job %u: profile %u is the output already", rt.job, target);
+        begin_finish(EM_REMOTE_ERR_SAME_OUTPUT, 0);
         return;
     }
     if (!em_remote_port_profile_paired(target)) {
         LOG_DBG("rtype: job %u: profile %u is no longer paired", rt.job, target);
         begin_finish(EM_REMOTE_ERR_NOT_PAIRED, 0);
+        return;
+    }
+
+    if (from_ble && !rt.client_held) {
+        /* The client is the host of the selected profile. Once another profile is
+         * selected its replies would go astray, so stop taking its requests first, and
+         * give a reply that is already on its way the time to leave. */
+        LOG_DBG("rtype: job %u: the client is on Bluetooth profile %u", rt.job,
+                em_remote_port_active_profile());
+        rt.client_held = true;
+        /* Locked now, while the client still hears of it, so that nothing locks Studio
+         * (its idle timeout would) and sends a notification in the middle of the text. */
+        zmk_studio_core_lock();
+        em_remote_port_hold_ble_client(true);
+        run_in(RT_CLIENT_DRAIN_MS);
         return;
     }
 
@@ -387,6 +423,11 @@ static void poll_connection(int64_t now) {
         }
 
         if (em_remote_port_output_is_ble(target)) {
+            /* If the output went by way of USB while the host was away, ZMK has started
+             * taking requests over Bluetooth again. */
+            if (rt.client_held) {
+                em_remote_port_hold_ble_client(true);
+            }
             LOG_DBG("rtype: job %u: profile %u is connected and is the output", rt.job, target);
             set_phase(PH_SETTLING);
             run_in(CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS);
@@ -415,11 +456,20 @@ static void type_next(int64_t now) {
      * transport on its own, and the rest of the text must not be typed into the
      * computer that asked for it.
      */
+    /* With no USB host, ZMK keeps a profile as its output when the host is gone, and
+     * drops the keys; so for a profile, the host has to be connected as well. */
     bool output_ok =
-        rt.target_usb ? em_remote_port_output_is_usb() : em_remote_port_output_is_ble(target);
+        rt.target_usb ? em_remote_port_output_is_usb()
+                      : (em_remote_port_output_is_ble(target) &&
+                         em_remote_port_profile_connected(target));
 
-    if (rt.key_down) {
+    if (rt.client_held) {
+        em_remote_port_hold_ble_client(true);
+    }
+
+    if (rt.key_down || rt.released_early) {
         release_key();
+        rt.released_early = false;
         if (!output_ok) {
             LOG_DBG("rtype: job %u: the target is no longer the output", rt.job);
             begin_finish(EM_REMOTE_ERR_OUTPUT_LOST, 0);
@@ -450,6 +500,41 @@ static void type_next(int64_t now) {
     rt.key_down = true;
     rt.down_step = step;
     run_in(hold_time());
+}
+
+/*
+ * ZMK sends a Studio notification to the host of the selected Bluetooth profile. If that
+ * is the job's target, which does not listen for it, ZMK tries for more than a second,
+ * on the system work queue, where this job runs too. A key that is down for that long
+ * repeats on the target. So when a notification is on its way, the key goes up first;
+ * the text then merely pauses.
+ */
+void em_remote_studio_notification_due(void) {
+    /* The job's state belongs to the system work queue. Nothing else raises the lock
+     * state while a job types: the unlock key and Studio's timers run there too. */
+    if (k_current_get() != &k_sys_work_q.thread) {
+        return;
+    }
+    if (rt.phase == PH_TYPING && !rt.target_usb && rt.key_down) {
+        LOG_DBG("rtype: job %u: a Studio notification is due, key up before it", rt.job);
+        release_key();
+        rt.released_early = true;
+    }
+}
+
+/*
+ * For the request handlers, which run on Studio's own thread. ZMK takes requests over
+ * Bluetooth again by itself when the output comes back from USB to Bluetooth, which
+ * happens in mid-job if a USB host is plugged in and the target was not connected yet;
+ * the job puts that right within RT_POLL_MS. A request that slips in during that time
+ * waits here until the job is over, so that its reply goes to the client and not to the
+ * target.
+ */
+void em_remote_wait_while_client_held(void) {
+    while (rt.client_held) {
+        em_remote_port_hold_ble_client(true);
+        k_sleep(K_MSEC(RT_POLL_MS));
+    }
 }
 
 static void rt_work_handler(struct k_work *work) {
@@ -594,8 +679,9 @@ enum em_remote_code em_remote_start(uint32_t target, uint32_t profile, uint32_t 
         ret = EM_REMOTE_ERR_INVALID_PROFILE;
     } else if (!em_remote_port_profile_paired((uint8_t)profile)) {
         ret = EM_REMOTE_ERR_NOT_PAIRED;
-    } else if (!em_remote_port_output_is_usb()) {
-        ret = EM_REMOTE_ERR_NOT_USB;
+    } else if (!em_remote_port_output_is_usb() && em_remote_port_active_profile() == profile) {
+        /* The output is that profile's host: the client's own machine. */
+        ret = EM_REMOTE_ERR_SAME_OUTPUT;
     }
 
     if (ret != EM_REMOTE_OK) {

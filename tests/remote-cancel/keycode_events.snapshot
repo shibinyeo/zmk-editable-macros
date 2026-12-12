@@ -23,7 +23,7 @@ emtest: request 2, 9 bytes
 emtest: reply, 62 bytes
 emtest:   ab 0a 3a 08 02 1a 36 f2 06 33 08 01 10 80 04 18 10 20 05 28 04 30 04 38
 emtest:   02 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 70 03 78 01 88 01 02 90 01
-emtest:   10 98 01 02 a0 01 0a a8 01 01 b8 01 03 ad
+emtest:   10 98 01 02 a0 01 0a a8 01 01 b8 01 07 ad
 kp_pressed: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
 kp_released: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
 kp_pressed: usage_page 0x07 keycode 0x07 implicit_mods 0x00 explicit_mods 0x00
@@ -39,10 +39,10 @@ emtest: request 3, 9 bytes
 emtest: reply, 63 bytes
 emtest:   ab 0a 3b 08 03 1a 37 f2 06 34 08 01 10 80 04 18 10 20 05 28 04 30 04 40
 emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 09 88 01 02 90
-emtest:   01 10 98 01 04 a0 01 0a a8 01 01 b8 01 03 ad
+emtest:   01 10 98 01 04 a0 01 0a a8 01 01 b8 01 07 ad
 emacro: remote typing marker removed
 emtest: request 4, 9 bytes
 emtest: reply, 63 bytes
 emtest:   ab 0a 3b 08 04 1a 37 f2 06 34 08 01 10 80 04 18 10 20 05 28 04 30 04 40
 emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 09 88 01 02 90
-emtest:   01 10 98 01 04 a0 01 0a a8 01 01 b8 01 03 ad
+emtest:   01 10 98 01 04 a0 01 0a a8 01 01 b8 01 07 ad

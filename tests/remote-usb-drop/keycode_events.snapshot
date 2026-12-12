@@ -30,13 +30,13 @@ emtest: request 2, 9 bytes
 emtest: reply, 58 bytes
 emtest:   ab 0a 36 08 02 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
-emtest:   a0 01 0a b0 01 01 b8 01 03 ad
+emtest:   a0 01 0a b0 01 01 b8 01 07 ad
 emacro: remote typing marker removed
 emtest: request 3, 9 bytes
 emtest: reply, 58 bytes
 emtest:   ab 0a 36 08 03 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
-emtest:   a0 01 0a b0 01 01 b8 01 03 ad
+emtest:   a0 01 0a b0 01 01 b8 01 07 ad
 emtest: request 4, 17 bytes
 emtest: reply, 11 bytes
 emtest:   ab 0a 07 08 04 1a 03 fa 06 00 ad
@@ -47,4 +47,4 @@ emtest: request 6, 9 bytes
 emtest: reply, 58 bytes
 emtest:   ab 0a 36 08 06 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
-emtest:   a0 01 0a b0 01 01 b8 01 03 ad
+emtest:   a0 01 0a b0 01 01 b8 01 07 ad

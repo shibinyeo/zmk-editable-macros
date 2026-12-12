@@ -16,6 +16,7 @@
 
 #include <zmk/ble.h>
 #include <zmk/endpoints.h>
+#include <zmk/studio/rpc.h>
 #include <zmk/usb.h>
 
 #include <zmk_editable_macros/em_remote.h>
@@ -68,4 +69,26 @@ int em_remote_port_select_profile(uint8_t profile) { return zmk_ble_prof_select(
 
 int em_remote_port_select_transport(bool ble) {
     return zmk_endpoints_select_transport(ble ? ZMK_TRANSPORT_BLE : ZMK_TRANSPORT_USB);
+}
+
+/*
+ * ZMK's Studio transports are entries in a linker section, each with the functions ZMK
+ * itself calls to start and stop taking requests when the output changes transport.
+ * Stopping the Bluetooth one makes it drop what is written to it. Starting it again is
+ * right only if Bluetooth is the transport in use, which is when ZMK has it started.
+ */
+void em_remote_port_hold_ble_client(bool hold) {
+    STRUCT_SECTION_FOREACH(zmk_rpc_transport, transport) {
+        if (transport->transport != ZMK_TRANSPORT_BLE) {
+            continue;
+        }
+        if (hold) {
+            if (transport->rx_stop != NULL) {
+                transport->rx_stop();
+            }
+        } else if (zmk_endpoints_selected().transport == ZMK_TRANSPORT_BLE &&
+                   transport->rx_start != NULL) {
+            transport->rx_start();
+        }
+    }
 }

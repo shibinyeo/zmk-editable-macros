@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * From Bluetooth profile 0 to profile 2, and in the middle of the text the Studio unlock
+ * key is pressed. Unlocking makes ZMK send a notification, to the host of the selected
+ * profile, which is the job's target and does not listen for it. On the keyboard ZMK
+ * then holds up the system work queue for more than a second, and a key that is down
+ * for that time would repeat on the target. So the key goes up at once ("a Studio
+ * notification is due, key up before it"), and each of the five keys is still typed
+ * exactly once.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        prefer-ble;
+        usb-absent;
+        connected = [00];
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &studio_unlock &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <1200>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=2600 ms, unlock key at t=3050 ms, while the first key is down. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,2,100) ZMK_MOCK_RELEASE(0,2,2400)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,400)
+        ZMK_MOCK_PRESS(0,1,50) ZMK_MOCK_RELEASE(0,1,4400)
+    >;
+};

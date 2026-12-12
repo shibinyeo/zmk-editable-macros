@@ -2,7 +2,7 @@ emtest: seed slot 5 with 1 steps: status 0
 emtest: request 0, 7 bytes
 emtest: reply, 42 bytes
 emtest:   ab 0a 26 1a 24 f2 06 21 08 01 10 80 04 18 10 20 05 28 04 40 01 50 b0 ea
-emtest:   01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 03 ad
+emtest:   01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 07 ad
 emtest: request 1, 17 bytes
 emtest: reply, 10 bytes
 emtest:   ab 0a 06 08 01 12 02 10 01 ad
@@ -22,7 +22,7 @@ emtest: request 5, 9 bytes
 emtest: reply, 54 bytes
 emtest:   ab 0a 32 08 05 1a 2e f2 06 2b 08 01 10 80 04 18 10 20 05 28 04 40 01 50
 emtest:   b0 ea 01 58 98 75 60 03 68 06 70 02 78 01 88 01 02 90 01 02 a0 01 04 a8
-emtest:   01 01 b8 01 03 ad
+emtest:   01 01 b8 01 07 ad
 rtype: job 1: profile 2 wanted, profile 0 was selected
 rtport: select profile 2
 rtport: the host on profile 2 connected
@@ -39,7 +39,7 @@ emtest: request 6, 9 bytes
 emtest: reply, 59 bytes
 emtest:   ab 0a 37 08 06 1a 33 f2 06 30 08 01 10 80 04 18 10 20 05 28 04 30 04 38
 emtest:   02 50 b0 ea 01 58 98 75 60 03 68 06 70 04 78 01 88 01 02 90 01 02 98 01
-emtest:   02 a0 01 04 a8 01 01 b8 01 03 ad
+emtest:   02 a0 01 04 a8 01 01 b8 01 07 ad
 rtport: prefer USB
 rtport: the output is now USB
 rtport: select profile 0
@@ -48,5 +48,5 @@ emtest: request 7, 9 bytes
 emtest: reply, 57 bytes
 emtest:   ab 0a 35 08 07 1a 31 f2 06 2e 08 01 10 80 04 18 10 20 05 28 04 30 04 40
 emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 88 01 02 90 01 02 98 01 02 a0
-emtest:   01 04 a8 01 01 b8 01 03 ad
+emtest:   01 04 a8 01 01 b8 01 07 ad
 emacro: remote typing marker removed

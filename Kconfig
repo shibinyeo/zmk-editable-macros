@@ -91,8 +91,10 @@ config ZMK_REMOTE_TYPE
       Lets a ZMK Studio client have the keyboard type a text on another host than its
       own. For a client on USB that is one of the Bluetooth hosts: the keyboard selects
       that profile, waits for the host, makes Bluetooth the output, types, and puts the
-      profile and the output back. For a client on Bluetooth it is the USB host: the
-      keyboard makes USB the output, types, and makes Bluetooth the output again.
+      profile and the output back. For a client on Bluetooth it is the USB host (the
+      keyboard makes USB the output, types, and makes Bluetooth the output again) or
+      the host of another profile (it selects that profile, types, and selects the
+      client's again).
       The text is held in RAM for the duration and is never stored.
 
 if ZMK_REMOTE_TYPE

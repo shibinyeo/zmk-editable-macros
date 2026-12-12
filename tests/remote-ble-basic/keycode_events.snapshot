@@ -1,0 +1,53 @@
+emtest: seed slot 5 with 1 steps: status 0
+emtest: request 0, 7 bytes
+emtest: reply, 44 bytes
+emtest:   ab 0a 28 1a 26 f2 06 23 08 01 10 80 04 18 10 20 05 28 05 30 01 48 01 50
+emtest:   b0 ea 01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 07 ad
+emtest: request 1, 29 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
+emtest: request 2, 13 bytes
+rtype: job 1 accepted: 5 keys for profile 2, waiting for the confirm key
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 02 1a 05 82 07 02 10 01 ad
+emtest: request 3, 9 bytes
+emtest: reply, 56 bytes
+emtest:   ab 0a 34 08 03 1a 30 f2 06 2d 08 01 10 80 04 18 10 20 05 28 05 30 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 70 01 78 01 88 01 02 90 01 05 a0 01
+emtest:   04 a8 01 01 b8 01 07 ad
+rtype: job 1 confirmed
+rtype: job 1: the client is on Bluetooth profile 0
+rtport: Studio requests over Bluetooth are not taken
+rtype: job 1: profile 2 wanted, profile 0 was selected
+rtport: select profile 2
+rtport: the output is now USB
+emtest: request 4, 9 bytes
+rtport: the host on profile 2 connected
+rtport: the output is now Bluetooth profile 2
+emacro: remote typing marker saved
+rtype: job 1: profile 2 is connected and is the output
+rtype: job 1: typing 5 keys
+kp_pressed: usage_page 0x07 keycode 0x0B implicit_mods 0x02 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0B implicit_mods 0x02 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x1E implicit_mods 0x02 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x1E implicit_mods 0x02 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x2C implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x2C implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
+rtport: select profile 0
+rtport: the output is now Bluetooth profile 0
+rtport: Studio requests over Bluetooth are taken again
+rtype: job 1 ended with code 0, 5 of 5 keys typed, output preference untouched, profile selected again
+emtest: reply, 57 bytes
+emtest:   ab 0a 35 08 04 1a 31 f2 06 2e 08 01 10 80 04 18 10 20 05 28 05 30 05 48
+emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 88 01 02 90 01 05 98 01 05 a0
+emtest:   01 04 a8 01 01 b8 01 07 ad
+emtest: request 5, 9 bytes
+emtest: reply, 57 bytes
+emtest:   ab 0a 35 08 05 1a 31 f2 06 2e 08 01 10 80 04 18 10 20 05 28 05 30 05 48
+emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 88 01 02 90 01 05 98 01 05 a0
+emtest:   01 04 a8 01 01 b8 01 07 ad
+emacro: remote typing marker removed

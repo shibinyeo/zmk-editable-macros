@@ -1,0 +1,5 @@
+s/.*hid_listener_keycode/kp/p
+s/.*emacro: /emacro: /p
+s/.*emtest: /emtest: /p
+s/.*rtype: /rtype: /p
+s/.*rtport: /rtport: /p

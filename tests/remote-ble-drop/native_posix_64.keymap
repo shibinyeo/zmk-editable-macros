@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * Fully wireless: nothing on the USB cable, the client's machine on Bluetooth profile 0,
+ * the text for the host of profile 2. That host drops off in the middle of the text.
+ *
+ * With no USB host ZMK keeps profile 2 as its output and drops the keys, so the job has
+ * to notice by itself that the host is gone. In the log, after "the host on profile 2
+ * disconnected" no key is pressed any more; profile 0 is selected again and Studio
+ * requests are taken again.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        prefer-ble;
+        usb-absent;
+        connected = [00];
+        paired = [02];
+        connect-after-ms = <100>;
+        drop-after-ms = <150>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1000 ms. Status at t=1200 (typing), 1600 and 2000 (over). */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1100)
+    >;
+};

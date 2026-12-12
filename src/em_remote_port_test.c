@@ -40,6 +40,8 @@ static uint8_t output_was_profile;
 
 static uint8_t pending_profile;
 
+static bool client_held;
+
 static bool output_ble(void) {
     if (connected[active]) {
         return usb_ready ? prefer_ble : true;
@@ -158,6 +160,13 @@ int em_remote_port_select_transport(bool ble) {
     }
 #endif
     return 0;
+}
+
+void em_remote_port_hold_ble_client(bool hold) {
+    if (hold != client_held) {
+        client_held = hold;
+        LOG_DBG("rtport: Studio requests over Bluetooth are %s", hold ? "not taken" : "taken again");
+    }
 }
 
 static int em_remote_port_test_init(void) {

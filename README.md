@@ -2,7 +2,7 @@
 
 A ZMK module that adds macros whose key sequences are stored on the keyboard and can be changed without rebuilding or reflashing firmware. ZMK itself is not modified.
 
-**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Typing on a Bluetooth host for a client on USB (below) is in use on the keyboard too; the other direction, typing on the USB host for a client on Bluetooth, is tested on a PC only so far. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
+**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Typing on a Bluetooth host for a client on USB (below) is in use on the keyboard too; the routes for a client on Bluetooth (typing on the USB host, or on another profile's host) are tested on a PC only so far. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
 
 Built and tested against ZMK v0.3.0 (`edf5c0814f`).
 
@@ -89,6 +89,7 @@ With USB and Bluetooth both in the build, a Studio client can ask the keyboard t
 
 - **A client on the USB host** can have it typed on the host of a Bluetooth profile. The keyboard waits for a confirm key, selects the profile, waits for that host to connect, types the text with random pauses, and then makes USB the output and the earlier profile the selected one again.
 - **A client on a Bluetooth host** can have it typed on the USB host. After the confirm key the keyboard makes USB the output, types, and makes Bluetooth the output again. The profile is not touched.
+- **A client on a Bluetooth host** can also have it typed on the host of another profile, with no cable involved. After the confirm key the keyboard locks Studio, stops taking Studio requests over Bluetooth, selects the other profile, waits for that host, types, selects the client's profile again and takes requests again. The transport preference is not touched.
 
 Add the confirm key to the keymap:
 
@@ -115,12 +116,13 @@ How it behaves:
 
 - **Four requests** on Studio's `core` subsystem, described in `core.proto` in the messages fork: status (which also lists the paired and connected profiles, whether a USB host is connected, and which of the two directions the firmware can do), write steps, start (which names the target), cancel. Steps are the same values macros use.
 - **Speed.** Each key gets its own random hold time and its own random pause. On average a keystroke takes the hold time, plus the mean of the shortest and longest pause, plus an eighth of the longest pause for the occasional longer one: 160 ms with the defaults, about 75 words a minute. The status reports the hold time and the default pauses so that a client can show the speed, and a start request can carry its own pauses.
-- **A request is refused** if a job is in progress; for a profile, if it does not exist or has no host paired, or if the output is not USB; for the USB host, if none is connected, or if USB is the output already (the USB host is then the client's own machine). A refused text is erased.
+- **A request is refused** if a job is in progress; for a profile, if it does not exist or has no host paired, or if it is where the output already is (the client's own machine); for the USB host, if none is connected, or if USB is the output already (the USB host is then the client's own machine). A refused text is erased.
 - **Who may ask.** With the confirm key, the key press is the permission, and the requests work while Studio is locked. Without it (`CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n`) write, start and cancel need Studio unlocked.
 - **Every end goes through one restore.** Finished, cancelled, the host not connecting in time, or the host no longer being the output: the job releases the key it holds, waits for the last report to leave, makes the earlier transport the preferred one again if it changed that, and selects the earlier profile again if it changed that. The output is checked before and after every key, so when the target drops off (the host disconnects, the cable is pulled) and ZMK falls back to the other transport, the rest of the text is not typed into the client's machine.
 - **A reset in mid-job is undone.** Before it changes the preferred transport (for a profile: once the host connects), the job stores a 3-byte marker (`emacro/rt`) with what to put back. At start-up a marker found there is acted on. The marker is removed only after ZMK's own delayed save has stored what the job put back.
 - **The text is not kept.** It is held in RAM, never logged, erased when the job ends, and erased after 30 seconds if it was written and not started.
 - **ZMK answers Studio only on the output in use**, so while the keyboard types, the client gets no answers. A status request sent over USB in that time is answered once the output is USB again; one sent over Bluetooth is dropped, so a client there asks again until it is answered.
+- **From one profile to another, the client is kept out on purpose.** ZMK sends Studio's replies and notifications to the host of the selected profile, whoever asked. The job's target does not listen for them, and ZMK then retries for more than a second on the system work queue, where the job types too: long enough for a key that is down to repeat on the target. So for the time another profile than the client's is selected, the job has ZMK's Bluetooth transport take no requests (it calls the transport's own stop function, as ZMK does when the output leaves Bluetooth), and a request that slips in is answered only when the job is over. Studio is locked before the profile changes, so that its idle timeout has nothing to announce in mid-text. That leaves the Studio unlock key: when the lock state changes while a key of the job is down, the key is released first, and the text merely pauses.
 - ZMK is not patched: the job calls the functions the `&bt` and `&out` keys call. ZMK has no function that tells the preferred transport. For a profile, the job changes the preference only if, with the host connected, the output is still not that host. For the USB host, a job is accepted only while a USB host is connected and the output is Bluetooth nevertheless, which is the case exactly when Bluetooth is preferred; that is what the job changes and changes back.
 
 ## How it works
@@ -169,7 +171,10 @@ The tests use ZMK's snapshot harness on `native_posix_64`, so they run on a PC. 
 
 | `remote-basic` | A text is typed on the chosen profile after the confirm key; the output and the profile are put back |
 | `remote-rejects` | Bad sequences, bad steps, too long, no such profile, not paired, busy: each refused with its own code, and nothing is switched |
-| `remote-not-usb` | A request is refused when the output is not USB |
+| `remote-ble-basic` | No cable for the job: with the client's host on Bluetooth profile 0, a text is typed on the host of profile 2, and profile 0 is selected again. A request sent in mid-job is answered after it |
+| `remote-ble-drop` | The same with nothing on USB, and the target's host drops off in mid-text: typing stops at once and the client's profile is selected again |
+| `remote-ble-rejects` | Over Bluetooth, a job for the client's own profile or for an unpaired one is refused |
+| `remote-ble-unlock-key` | The Studio unlock key in mid-text: the key that is down goes up before the notification, and every key is still typed once |
 | `remote-timeouts` | No confirm key in time: nothing switched, the text erased. Host not connecting in time: the profile selected back |
 | `remote-drop` | The host disconnects in mid-text: typing stops at once and everything is put back |
 | `remote-cancel` | The confirm key pressed again stops the job; the held key is released first |

@@ -2,7 +2,7 @@ emtest: seed slot 5 with 1 steps: status 0
 emtest: request 0, 7 bytes
 emtest: reply, 44 bytes
 emtest:   ab 0a 28 1a 26 f2 06 23 08 01 10 80 04 18 10 20 05 28 01 30 01 48 01 50
-emtest:   b0 ea 01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 03 ad
+emtest:   b0 ea 01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 07 ad
 emtest: request 1, 29 bytes
 emtest: reply, 11 bytes
 emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
@@ -14,7 +14,7 @@ emtest: request 3, 9 bytes
 emtest: reply, 56 bytes
 emtest:   ab 0a 34 08 03 1a 30 f2 06 2d 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 70 01 78 01 90 01 05 a0 01 04 a8 01
-emtest:   01 b0 01 01 b8 01 03 ad
+emtest:   01 b0 01 01 b8 01 07 ad
 rtype: job 1 confirmed
 rtype: job 1: the USB host wanted, the output was Bluetooth profile 0
 emacro: remote typing marker saved
@@ -39,10 +39,10 @@ emtest: request 4, 9 bytes
 emtest: reply, 57 bytes
 emtest:   ab 0a 35 08 04 1a 31 f2 06 2e 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 90 01 05 98 01 05 a0 01 04 a8
-emtest:   01 01 b0 01 01 b8 01 03 ad
+emtest:   01 01 b0 01 01 b8 01 07 ad
 emacro: remote typing marker removed
 emtest: request 5, 9 bytes
 emtest: reply, 57 bytes
 emtest:   ab 0a 35 08 05 1a 31 f2 06 2e 08 01 10 80 04 18 10 20 05 28 01 30 01 48
 emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 90 01 05 98 01 05 a0 01 04 a8
-emtest:   01 01 b0 01 01 b8 01 03 ad
+emtest:   01 01 b0 01 01 b8 01 07 ad

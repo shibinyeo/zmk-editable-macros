@@ -13,6 +13,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
+#include <zmk/event_manager.h>
+#include <zmk/studio/core.h>
 #include <zmk/studio/rpc.h>
 
 #include <zmk_editable_macros/em_remote.h>
@@ -86,6 +88,8 @@ BUILD_ASSERT(CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE >= 256,
 /* Unlocked on purpose: it is the feature probe and how a client follows a job. It tells
  * sizes, which profiles are in use and how far a job has got, never the text. */
 static zmk_studio_Response remote_type_get_status(const zmk_studio_Request *req) {
+    em_remote_wait_while_client_held();
+
     ARG_UNUSED(req);
 
     struct em_remote_status job;
@@ -133,12 +137,16 @@ static zmk_studio_Response remote_type_get_status(const zmk_studio_Request *req)
 }
 
 static zmk_studio_Response remote_type_write(const zmk_studio_Request *req) {
+    em_remote_wait_while_client_held();
+
     const zmk_core_RemoteTypeWriteRequest *w = &req->subsystem.core.request_type.remote_type_write;
 
     return RT_RESULT(remote_type_write, em_remote_write(w->offset, w->steps, w->steps_count), 0);
 }
 
 static zmk_studio_Response remote_type_start(const zmk_studio_Request *req) {
+    em_remote_wait_while_client_held();
+
     const zmk_core_RemoteTypeStartRequest *s = &req->subsystem.core.request_type.remote_type_start;
     uint32_t job = 0;
 
@@ -149,6 +157,8 @@ static zmk_studio_Response remote_type_start(const zmk_studio_Request *req) {
 }
 
 static zmk_studio_Response remote_type_cancel(const zmk_studio_Request *req) {
+    em_remote_wait_while_client_held();
+
     ARG_UNUSED(req);
 
     return RT_RESULT(remote_type_cancel, em_remote_cancel(), 0);
@@ -158,3 +168,13 @@ ZMK_RPC_SUBSYSTEM_HANDLER(core, remote_type_get_status, ZMK_STUDIO_RPC_HANDLER_U
 ZMK_RPC_SUBSYSTEM_HANDLER(core, remote_type_write, RT_SECURITY);
 ZMK_RPC_SUBSYSTEM_HANDLER(core, remote_type_start, RT_SECURITY);
 ZMK_RPC_SUBSYSTEM_HANDLER(core, remote_type_cancel, RT_SECURITY);
+
+/* The one notification that can come in the middle of a job: the Studio unlock key. */
+static int em_remote_lock_state_listener(const zmk_event_t *eh) {
+    ARG_UNUSED(eh);
+    em_remote_studio_notification_due();
+    return ZMK_EV_EVENT_BUBBLE;
+}
+
+ZMK_LISTENER(em_remote_lock_state, em_remote_lock_state_listener);
+ZMK_SUBSCRIPTION(em_remote_lock_state, zmk_studio_core_lock_state_changed);

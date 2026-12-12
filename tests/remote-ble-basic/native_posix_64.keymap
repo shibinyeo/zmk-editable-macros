@@ -1,0 +1,61 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * From one Bluetooth profile to another. The client's machine is the host of profile 0
+ * and Bluetooth is the preferred transport; the text is for the host of profile 2, which
+ * is not connected at the moment. A third machine is on the USB cable.
+ *
+ * After the confirm key the keyboard first stops taking Studio requests over Bluetooth:
+ * once another profile is selected, ZMK would send the replies to that profile's host.
+ * Then it selects profile 2. Until that host connects (100 ms later), the output is the
+ * USB host, as ZMK has it; nothing is typed in that time. Then it types, selects
+ * profile 0 again, and takes Studio requests again. The transport preference is not
+ * touched.
+ *
+ * Requests go in every 400 ms: status, write, start, then three more status requests.
+ * The confirm key goes down at t=1700 ms. (On a real keyboard the requests in between
+ * get no answer; the test's wire has no such rule.)
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        prefer-ble;
+        connected = [00];
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1700 ms; the test ends at t=2550 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,1500)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,800)
+    >;
+};

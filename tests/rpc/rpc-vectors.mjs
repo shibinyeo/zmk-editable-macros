@@ -316,8 +316,6 @@ Object.assign(TESTS, {
     rt.status(),
   ],
 
-  // interval 50 ms
-  "remote-not-usb": [rt.status(), rt.write(0, two), rt.start(2, 2), rt.status()],
 
   // interval 200 ms; confirm key at t=1500 ms and again at t=1900 ms
   "remote-timeouts": [
@@ -395,6 +393,40 @@ Object.assign(TESTS, {
 
   // interval 400 ms
   "remote-usb-reset-restore": [rt.status(), rt.status(), rt.status(), rt.status()],
+
+  // From one Bluetooth profile to another: the client's host is on profile 0.
+  // interval 400 ms; the confirm key goes down at t=1700 ms
+  "remote-ble-basic": [
+    rt.status(),
+    rt.write(0, hello),
+    rt.start(2, hello.length),
+    rt.status(),
+    rt.status(),
+    rt.status(),
+  ],
+
+  // interval 400 ms; confirm key at t=1000 ms; no USB host; the target's host drops off
+  "remote-ble-drop": [rt.write(0, sixteen), rt.start(2, 16, 20, 20), rt.status(), rt.status(), rt.status()],
+
+  // interval 1200 ms; confirm key at t=2600 ms; the Studio unlock key in mid-text
+  "remote-ble-unlock-key": [
+    rt.write(0, hello),
+    rt.start(2, hello.length, 20, 20),
+    rt.status(),
+    rt.status(),
+    rt.status(),
+    rt.status(),
+  ],
+
+  // interval 50 ms; the client's host is on profile 0
+  "remote-ble-rejects": [
+    rt.status(),
+    rt.write(0, two),
+    rt.start(0, 2), // the client's own profile
+    rt.write(0, two),
+    rt.start(1, 2), // nothing paired there
+    rt.status(),
+  ],
 });
 
 const EXPECTED_READBACK = { "rpc-roundtrip": { slot: 1, steps: signature }, "rpc-ringwrap": { slot: 0, steps: wrapSteps } };

@@ -12,7 +12,8 @@
 /*
  * Remote typing: on request from a Studio client, type a text on another of the
  * keyboard's hosts than the client's own, then put the output back. A client on USB can
- * have it typed on a Bluetooth profile's host; a client on Bluetooth, on the USB host.
+ * have it typed on a Bluetooth profile's host; a client on Bluetooth, on the USB host or
+ * on another profile's host.
  *
  * The text arrives as steps, the same 32-bit key taps macros are made of, and is held in
  * RAM only. It is never written to storage and never logged, and it is erased when the
@@ -48,7 +49,8 @@ enum em_remote_target {
 #define EM_REMOTE_ROUTE_USB_TO_BLE 0x1
 #define EM_REMOTE_ROUTE_BLE_TO_USB 0x2
 #define EM_REMOTE_ROUTE_BLE_TO_BLE 0x4
-#define EM_REMOTE_ROUTES (EM_REMOTE_ROUTE_USB_TO_BLE | EM_REMOTE_ROUTE_BLE_TO_USB)
+#define EM_REMOTE_ROUTES                                                                           \
+    (EM_REMOTE_ROUTE_USB_TO_BLE | EM_REMOTE_ROUTE_BLE_TO_USB | EM_REMOTE_ROUTE_BLE_TO_BLE)
 
 /* Wire values (zmk.core.RemoteTypeState). */
 enum em_remote_state {
@@ -84,8 +86,8 @@ enum em_remote_code em_remote_write(uint32_t offset, const uint32_t *steps, uint
  *
  * @p step_count must equal the number of steps written. A delay of 0 means the default.
  * Refused, with nothing changed, unless the target can be typed on from where the
- * output is now: a profile that exists and has a host paired, while the output is USB;
- * or a connected USB host, while the output is Bluetooth. On success @p job receives
+ * output is now: a profile that exists, has a host paired and is not the output
+ * already; or a connected USB host, while the output is Bluetooth. On success @p job receives
  * the job's number and the rest happens on the system work queue; follow it with
  * em_remote_get_status().
  */
@@ -130,6 +132,22 @@ bool em_remote_port_output_is_ble(uint8_t profile);
 int em_remote_port_select_profile(uint8_t profile);
 /** Set the preferred transport: Bluetooth if @p ble, USB otherwise. */
 int em_remote_port_select_transport(bool ble);
+/**
+ * Stop taking Studio requests over Bluetooth (@p hold), or take them again.
+ *
+ * ZMK sends Studio's replies to the host of the selected profile, whoever asked. While
+ * a job has another profile selected than the client's, a reply would go to the target
+ * host, which is not listening for it, and ZMK's retries would stall the system work
+ * queue for more than a second: long enough for a key the job holds to start repeating.
+ * A request that is not taken gets no reply.
+ */
+void em_remote_port_hold_ble_client(bool hold);
+
+/** Returns once no job is keeping the client's requests from being taken. */
+void em_remote_wait_while_client_held(void);
+
+/** Studio's lock state changed, so ZMK is about to send a notification. */
+void em_remote_studio_notification_due(void);
 
 /* ---- The reset marker (em_settings.c) ----------------------------------------------- */
 

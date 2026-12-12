@@ -5,11 +5,9 @@
  */
 
 /*
- * A job is refused while the keyboard's output is not USB. Here Bluetooth is preferred
- * and the selected profile's host is connected, so keys are going to that host.
- *
- * (On a real keyboard ZMK does not even answer Studio over USB in that state. The check
- * is there so that the rule does not depend on that.)
+ * The client's machine is the host of Bluetooth profile 0, and keys are going there. A
+ * job for profile 0 is refused: that would be typing into the client. So is a job for a
+ * profile with no host paired. Nothing is switched.
  */
 
 #include "../common.dtsi"
@@ -43,9 +41,9 @@
 /* The mock keyboard waits the first event's delay twice (before it and after it), so
  * every list starts with a key that does nothing; after that, each delay is the time
  * until the next event. */
-/* Four requests are done by t=200 ms. */
+/* Six requests are done by t=300 ms. */
 &kscan {
     events = <
-        ZMK_MOCK_PRESS(0,1,150) ZMK_MOCK_RELEASE(0,1,50)
+        ZMK_MOCK_PRESS(0,1,200) ZMK_MOCK_RELEASE(0,1,50)
     >;
 };
