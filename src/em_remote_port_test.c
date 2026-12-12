@@ -8,11 +8,12 @@
  * Test support: a stand-in for the keyboard's outputs, so remote typing can be tested on
  * a PC, where there is neither USB nor Bluetooth.
  *
- * It follows ZMK's rule for choosing the output with USB always plugged in: the output
- * is Bluetooth exactly if Bluetooth is the preferred transport and the selected
- * profile's host is connected. A `zmk,remote-type-test` devicetree node says which
- * profiles are paired or connected to begin with, and how hosts behave once their
- * profile is selected. Every change is logged, which is what the tests check.
+ * It follows ZMK's rule for choosing the output. With a USB host and the selected
+ * profile's host both there, the output is the preferred transport; with one of them
+ * there, it is that one; with neither, Bluetooth. A `zmk,remote-type-test` devicetree
+ * node says which profiles are paired or connected to begin with, how hosts behave once
+ * their profile is selected, and whether there is a USB host. Every change is logged,
+ * which is what the tests check.
  */
 
 #define DT_DRV_COMPAT zmk_remote_type_test
@@ -32,13 +33,19 @@ static bool paired[PROFILE_COUNT];
 static bool connected[PROFILE_COUNT];
 static uint8_t active = DT_INST_PROP(0, active_profile);
 static bool prefer_ble = DT_INST_PROP(0, prefer_ble);
+static bool usb_ready = !DT_INST_PROP(0, usb_absent);
 
 static bool output_was_ble;
 static uint8_t output_was_profile;
 
 static uint8_t pending_profile;
 
-static bool output_ble(void) { return prefer_ble && connected[active]; }
+static bool output_ble(void) {
+    if (connected[active]) {
+        return usb_ready ? prefer_ble : true;
+    }
+    return !usb_ready;
+}
 
 /* No '>' in any message: ZMK's test runner strips each log line up to the last "> ". */
 static void note_output(void) {
@@ -66,6 +73,20 @@ static void drop_handler(struct k_work *work) {
 }
 
 static K_WORK_DELAYABLE_DEFINE(drop_work, drop_handler);
+
+#endif
+
+#if DT_INST_NODE_HAS_PROP(0, usb_unplug_after_ms)
+
+static void usb_unplug_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    usb_ready = false;
+    LOG_DBG("rtport: the USB host went away");
+    note_output();
+}
+
+static K_WORK_DELAYABLE_DEFINE(usb_unplug_work, usb_unplug_handler);
 
 #endif
 
@@ -99,6 +120,8 @@ bool em_remote_port_profile_ready(uint8_t profile) {
 
 uint8_t em_remote_port_active_profile(void) { return active; }
 
+bool em_remote_port_usb_ready(void) { return usb_ready; }
+
 bool em_remote_port_output_is_usb(void) { return !output_ble(); }
 
 bool em_remote_port_output_is_ble(uint8_t profile) { return output_ble() && active == profile; }
@@ -128,6 +151,12 @@ int em_remote_port_select_transport(bool ble) {
     LOG_DBG("rtport: prefer %s", ble ? "Bluetooth" : "USB");
     prefer_ble = ble;
     note_output();
+
+#if DT_INST_NODE_HAS_PROP(0, usb_unplug_after_ms)
+    if (!ble && usb_ready) {
+        k_work_schedule(&usb_unplug_work, K_MSEC(DT_INST_PROP(0, usb_unplug_after_ms)));
+    }
+#endif
     return 0;
 }
 

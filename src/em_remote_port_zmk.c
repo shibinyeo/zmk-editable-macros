@@ -16,6 +16,7 @@
 
 #include <zmk/ble.h>
 #include <zmk/endpoints.h>
+#include <zmk/usb.h>
 
 #include <zmk_editable_macros/em_remote.h>
 
@@ -50,6 +51,8 @@ bool em_remote_port_profile_ready(uint8_t profile) {
 }
 
 uint8_t em_remote_port_active_profile(void) { return (uint8_t)zmk_ble_active_profile_index(); }
+
+bool em_remote_port_usb_ready(void) { return zmk_usb_is_hid_ready(); }
 
 bool em_remote_port_output_is_usb(void) {
     return zmk_endpoints_selected().transport == ZMK_TRANSPORT_USB;

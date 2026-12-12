@@ -40,8 +40,15 @@ BUILD_ASSERT(
         (int)EM_REMOTE_ERR_CANCELLED == (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_CANCELLED &&
         (int)EM_REMOTE_ERR_CONNECT_TIMEOUT ==
             (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_CONNECT_TIMEOUT &&
-        (int)EM_REMOTE_ERR_OUTPUT_LOST == (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_OUTPUT_LOST,
+        (int)EM_REMOTE_ERR_OUTPUT_LOST == (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_OUTPUT_LOST &&
+        (int)EM_REMOTE_ERR_NO_USB_HOST == (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_NO_USB_HOST &&
+        (int)EM_REMOTE_ERR_SAME_OUTPUT == (int)zmk_core_RemoteTypeCode_REMOTE_TYPE_ERR_SAME_OUTPUT,
     "enum em_remote_code and zmk.core.RemoteTypeCode have drifted apart");
+
+BUILD_ASSERT((int)EM_REMOTE_TARGET_BLE_PROFILE ==
+                     (int)zmk_core_RemoteTypeTarget_REMOTE_TYPE_TARGET_BLE_PROFILE &&
+                 (int)EM_REMOTE_TARGET_USB == (int)zmk_core_RemoteTypeTarget_REMOTE_TYPE_TARGET_USB,
+             "enum em_remote_target and zmk.core.RemoteTypeTarget have drifted apart");
 
 BUILD_ASSERT(
     (int)EM_REMOTE_STATE_IDLE == (int)zmk_core_RemoteTypeState_REMOTE_TYPE_STATE_IDLE &&
@@ -69,8 +76,8 @@ BUILD_ASSERT(CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE >= 256,
  * With a confirm key, that key press on the keyboard is what authorises a job, so the
  * requests are answered while Studio is locked; staging a text does nothing by itself.
  * With the confirm key turned off, nothing on the keyboard would stand between a
- * program on the USB host and another machine's keyboard input, so the requests then
- * need Studio unlocked, like every request that changes something.
+ * program on one host and another machine's keyboard input, so the requests then need
+ * Studio unlocked, like every request that changes something.
  */
 #define RT_SECURITY                                                                                \
     COND_CODE_1(CONFIG_ZMK_REMOTE_TYPE_CONFIRM, (ZMK_STUDIO_RPC_HANDLER_UNSECURED),                \
@@ -117,6 +124,9 @@ static zmk_studio_Response remote_type_get_status(const zmk_studio_Request *req)
         .steps_total = job.steps_total,
         .steps_typed = job.steps_typed,
         .tap_ms = CONFIG_ZMK_REMOTE_TYPE_TAP_MS,
+        .usb_host_connected = em_remote_port_usb_ready(),
+        .target = (zmk_core_RemoteTypeTarget)job.target,
+        .routes = EM_REMOTE_ROUTES,
     };
 
     return RT_RESPONSE(remote_type_get_status, status);
@@ -132,8 +142,8 @@ static zmk_studio_Response remote_type_start(const zmk_studio_Request *req) {
     const zmk_core_RemoteTypeStartRequest *s = &req->subsystem.core.request_type.remote_type_start;
     uint32_t job = 0;
 
-    enum em_remote_code code =
-        em_remote_start(s->profile, s->step_count, s->min_delay_ms, s->max_delay_ms, &job);
+    enum em_remote_code code = em_remote_start((uint32_t)s->target, s->profile, s->step_count,
+                                               s->min_delay_ms, s->max_delay_ms, &job);
 
     return RT_RESULT(remote_type_start, code, job);
 }

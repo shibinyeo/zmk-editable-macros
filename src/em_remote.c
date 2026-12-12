@@ -5,14 +5,17 @@
  */
 
 /*
- * Remote typing: type a text on a Bluetooth host, on request from a USB client.
+ * Remote typing: type a text on another host than the one that asks for it. A client on
+ * USB can have it typed on a Bluetooth profile's host, and a client on Bluetooth on the
+ * USB host.
  *
  * A job walks through these phases on the system work queue, the context ZMK's own
  * output and profile keys run in:
  *
  *   wait for the confirm key (unless turned off)
- *   select the target profile, wait for its host to connect
- *   make Bluetooth the output, let the link settle
+ *   make the target the output: for a profile, select it, wait for its host to connect
+ *   and prefer Bluetooth; for the USB host, prefer USB
+ *   let the link settle
  *   type the steps, one key event at a time, with random pauses
  *   wait for the last report to leave, then put the output and the profile back
  *
@@ -20,10 +23,12 @@
  * same last phase, so there is exactly one place that restores, and no path around it.
  *
  * ZMK is not patched. It offers no way to ask which transport is preferred, only what
- * the output is at this moment, so the job works that out from behaviour: once the
- * target host is connected, the output is Bluetooth exactly if Bluetooth was already
- * preferred. Only if it was not does the job change the preference, and only then does
- * it change it back.
+ * the output is at this moment, so the job works that out from behaviour. For a profile:
+ * once the target host is connected, the output is Bluetooth exactly if Bluetooth was
+ * already preferred. Only if it was not does the job change the preference, and only
+ * then does it change it back. For the USB host: a job is accepted only while a USB host
+ * is connected and the output is Bluetooth all the same, which is the case exactly if
+ * Bluetooth is preferred; so the job prefers USB, and Bluetooth again afterwards.
  *
  * The steps are a text someone chose not to store. They stay in RAM, are not logged,
  * and are erased when the job ends or when they were written but never started.
@@ -106,6 +111,7 @@ static struct {
     uint16_t staged;
     uint16_t count;
     uint16_t typed;
+    bool target_usb;
     uint8_t profile;
     uint32_t job;
     enum em_remote_code result;
@@ -118,7 +124,8 @@ static struct {
     uint16_t index;
     uint8_t prev_profile;
     bool profile_switched;
-    bool transport_switched;
+    /* EM_REMOTE_RESTORE_NONE, or the transport to prefer again when the job ends. */
+    uint8_t restore_transport;
     bool marker_saved;
     bool key_down;
     uint32_t down_step;
@@ -218,16 +225,16 @@ static void begin_finish(enum em_remote_code outcome, uint32_t flush_ms) {
 }
 
 static void complete(void) {
-    bool transport = rt.transport_switched;
+    uint8_t transport = rt.restore_transport;
     bool profile = rt.profile_switched;
 
-    /* The transport first, so that keys go to USB again from this point on. */
-    if (rt.transport_switched) {
-        int err = em_remote_port_select_transport(false);
+    /* The transport first, so that keys go where they went before from this point on. */
+    if (rt.restore_transport != EM_REMOTE_RESTORE_NONE) {
+        int err = em_remote_port_select_transport(rt.restore_transport == EM_REMOTE_RESTORE_BLE);
         if (err < 0) {
-            LOG_ERR("rtype: could not select USB again (%d)", err);
+            LOG_ERR("rtype: could not select the earlier output again (%d)", err);
         }
-        rt.transport_switched = false;
+        rt.restore_transport = EM_REMOTE_RESTORE_NONE;
     }
     if (rt.profile_switched) {
         int err = em_remote_port_select_profile(rt.prev_profile);
@@ -254,12 +261,72 @@ static void complete(void) {
     k_mutex_unlock(&rt_lock);
 
     LOG_DBG("rtype: job %u ended with code %d, %u of %u keys typed, %s%s", job, rt.outcome, typed,
-            count, transport ? "output back on USB, " : "output preference untouched, ",
+            count,
+            transport == EM_REMOTE_RESTORE_USB   ? "output back on USB, "
+            : transport == EM_REMOTE_RESTORE_BLE ? "output back on Bluetooth, "
+                                                 : "output preference untouched, ",
             profile ? "profile selected again" : "profile untouched");
+}
+
+/* Leave word in storage of what a reset in mid-job has to put back. */
+static void save_marker(uint8_t restore) {
+#if IS_ENABLED(CONFIG_SETTINGS)
+    if (!rt.marker_saved) {
+        /* The marker of an earlier job may still be waiting to be removed. */
+        k_work_cancel_delayable(&marker_remove_work);
+        int err = em_settings_save_remote_marker(rt.prev_profile, restore);
+        if (err < 0) {
+            LOG_WRN("rtype: reset marker not saved (%d)", err);
+        }
+        rt.marker_saved = true;
+    }
+#endif
+}
+
+static void seed_pauses(void) {
+    rt.rng = k_cycle_get_32() ^ ((uint32_t)k_uptime_get() * 2654435761u) ^ (rt.job << 16);
+    if (rt.rng == 0) {
+        rt.rng = 1;
+    }
+}
+
+/* The USB host as the target: the profile stays, only the preferred transport changes. */
+static void begin_switch_to_usb(void) {
+    /* Both were checked when the job was accepted, but a confirm wait lies in between. */
+    if (em_remote_port_output_is_usb()) {
+        LOG_DBG("rtype: job %u: the output is USB already", rt.job);
+        begin_finish(EM_REMOTE_ERR_SAME_OUTPUT, 0);
+        return;
+    }
+    if (!em_remote_port_usb_ready()) {
+        LOG_DBG("rtype: job %u: there is no USB host any more", rt.job);
+        begin_finish(EM_REMOTE_ERR_NO_USB_HOST, 0);
+        return;
+    }
+
+    rt.prev_profile = em_remote_port_active_profile();
+    seed_pauses();
+
+    LOG_DBG("rtype: job %u: the USB host wanted, the output was Bluetooth profile %u", rt.job,
+            rt.prev_profile);
+
+    /* A USB host is there and the output is Bluetooth: Bluetooth is what is preferred. */
+    save_marker(EM_REMOTE_RESTORE_BLE);
+    rt.restore_transport = EM_REMOTE_RESTORE_BLE;
+    em_remote_port_select_transport(false);
+
+    rt.deadline = k_uptime_get() + CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS;
+    set_phase(PH_CONNECTING);
+    run_in(0);
 }
 
 static void begin_switch(void) {
     uint8_t target = rt.profile;
+
+    if (rt.target_usb) {
+        begin_switch_to_usb();
+        return;
+    }
 
     /* Both were checked when the job was accepted, but a confirm wait lies in between. */
     if (!em_remote_port_output_is_usb()) {
@@ -274,10 +341,7 @@ static void begin_switch(void) {
     }
 
     rt.prev_profile = em_remote_port_active_profile();
-    rt.rng = k_cycle_get_32() ^ ((uint32_t)k_uptime_get() * 2654435761u) ^ (rt.job << 16);
-    if (rt.rng == 0) {
-        rt.rng = 1;
-    }
+    seed_pauses();
 
     LOG_DBG("rtype: job %u: profile %u wanted, profile %u was selected", rt.job, target,
             rt.prev_profile);
@@ -301,26 +365,24 @@ static void begin_switch(void) {
 static void poll_connection(int64_t now) {
     uint8_t target = rt.profile;
 
-    if (em_remote_port_profile_ready(target)) {
+    if (rt.target_usb) {
+        if (em_remote_port_output_is_usb()) {
+            LOG_DBG("rtype: job %u: the USB host is the output", rt.job);
+            set_phase(PH_SETTLING);
+            run_in(CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS);
+            return;
+        }
+    } else if (em_remote_port_profile_ready(target)) {
         /* With the host connected, the output is Bluetooth exactly if Bluetooth was
          * already the preferred transport. If it is not, prefer it, and remember to
          * undo that. */
-        bool need_transport = !em_remote_port_output_is_ble(target) && !rt.transport_switched;
+        bool need_transport = !em_remote_port_output_is_ble(target) &&
+                              rt.restore_transport == EM_REMOTE_RESTORE_NONE;
 
-#if IS_ENABLED(CONFIG_SETTINGS)
-        if (!rt.marker_saved) {
-            /* The marker of an earlier job may still be waiting to be removed. */
-            k_work_cancel_delayable(&marker_remove_work);
-            int err = em_settings_save_remote_marker(rt.prev_profile, need_transport);
-            if (err < 0) {
-                LOG_WRN("rtype: reset marker not saved (%d)", err);
-            }
-            rt.marker_saved = true;
-        }
-#endif
+        save_marker(need_transport ? EM_REMOTE_RESTORE_USB : EM_REMOTE_RESTORE_NONE);
 
         if (need_transport) {
-            rt.transport_switched = true;
+            rt.restore_transport = EM_REMOTE_RESTORE_USB;
             em_remote_port_select_transport(true);
         }
 
@@ -333,7 +395,11 @@ static void poll_connection(int64_t now) {
     }
 
     if (now >= rt.deadline) {
-        LOG_DBG("rtype: job %u: profile %u did not connect in time", rt.job, target);
+        if (rt.target_usb) {
+            LOG_DBG("rtype: job %u: the USB host did not become the output in time", rt.job);
+        } else {
+            LOG_DBG("rtype: job %u: profile %u did not connect in time", rt.job, target);
+        }
         begin_finish(EM_REMOTE_ERR_CONNECT_TIMEOUT, 0);
         return;
     }
@@ -345,15 +411,17 @@ static void type_next(int64_t now) {
     uint8_t target = rt.profile;
 
     /*
-     * Looked at around every key. If the host drops off, ZMK falls back to USB on its
-     * own, and the rest of the text must not be typed into this computer.
+     * Looked at around every key. If the host drops off, ZMK falls back to the other
+     * transport on its own, and the rest of the text must not be typed into the
+     * computer that asked for it.
      */
-    bool output_ok = em_remote_port_output_is_ble(target);
+    bool output_ok =
+        rt.target_usb ? em_remote_port_output_is_usb() : em_remote_port_output_is_ble(target);
 
     if (rt.key_down) {
         release_key();
         if (!output_ok) {
-            LOG_DBG("rtype: job %u: profile %u is no longer the output", rt.job, target);
+            LOG_DBG("rtype: job %u: the target is no longer the output", rt.job);
             begin_finish(EM_REMOTE_ERR_OUTPUT_LOST, 0);
             return;
         }
@@ -372,7 +440,7 @@ static void type_next(int64_t now) {
     }
 
     if (!output_ok) {
-        LOG_DBG("rtype: job %u: profile %u is no longer the output", rt.job, target);
+        LOG_DBG("rtype: job %u: the target is no longer the output", rt.job);
         begin_finish(EM_REMOTE_ERR_OUTPUT_LOST, 0);
         return;
     }
@@ -499,9 +567,10 @@ static uint16_t delay_or_default(uint32_t requested_ms, uint16_t default_ms) {
     return (uint16_t)MIN(requested_ms, RT_DELAY_LIMIT_MS);
 }
 
-enum em_remote_code em_remote_start(uint32_t profile, uint32_t step_count, uint32_t min_delay_ms,
-                                    uint32_t max_delay_ms, uint32_t *job) {
+enum em_remote_code em_remote_start(uint32_t target, uint32_t profile, uint32_t step_count,
+                                    uint32_t min_delay_ms, uint32_t max_delay_ms, uint32_t *job) {
     enum em_remote_code ret = EM_REMOTE_OK;
+    bool to_usb = target == EM_REMOTE_TARGET_USB;
 
     k_mutex_lock(&rt_lock, K_FOREVER);
 
@@ -513,7 +582,15 @@ enum em_remote_code em_remote_start(uint32_t profile, uint32_t step_count, uint3
 
     if (step_count == 0 || step_count != rt.staged) {
         ret = EM_REMOTE_ERR_BAD_SEQUENCE;
-    } else if (profile >= em_remote_port_profile_count()) {
+    } else if (to_usb) {
+        /* Typing "elsewhere" on the machine that asks would be typing into the client. */
+        if (em_remote_port_output_is_usb()) {
+            ret = EM_REMOTE_ERR_SAME_OUTPUT;
+        } else if (!em_remote_port_usb_ready()) {
+            ret = EM_REMOTE_ERR_NO_USB_HOST;
+        }
+    } else if (target != EM_REMOTE_TARGET_BLE_PROFILE ||
+               profile >= em_remote_port_profile_count()) {
         ret = EM_REMOTE_ERR_INVALID_PROFILE;
     } else if (!em_remote_port_profile_paired((uint8_t)profile)) {
         ret = EM_REMOTE_ERR_NOT_PAIRED;
@@ -534,7 +611,8 @@ enum em_remote_code em_remote_start(uint32_t profile, uint32_t step_count, uint3
     if (rt.job == 0) {
         rt.job = 1;
     }
-    rt.profile = (uint8_t)profile;
+    rt.target_usb = to_usb;
+    rt.profile = to_usb ? 0 : (uint8_t)profile;
     rt.count = rt.staged;
     rt.typed = 0;
     rt.index = 0;
@@ -549,13 +627,19 @@ enum em_remote_code em_remote_start(uint32_t profile, uint32_t step_count, uint3
         *job = rt.job;
     }
 
+    const char *then =
+        IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM) ? ", waiting for the confirm key" : "";
+    if (to_usb) {
+        LOG_DBG("rtype: job %u accepted: %u keys for the USB host%s", rt.job, rt.count, then);
+    } else {
+        LOG_DBG("rtype: job %u accepted: %u keys for profile %u%s", rt.job, rt.count, rt.profile,
+                then);
+    }
+
     if (IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM)) {
-        LOG_DBG("rtype: job %u accepted: %u keys for profile %u, waiting for the confirm key",
-                rt.job, rt.count, rt.profile);
         rt.phase = PH_WAIT_CONFIRM;
         run_in(CONFIG_ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS);
     } else {
-        LOG_DBG("rtype: job %u accepted: %u keys for profile %u", rt.job, rt.count, rt.profile);
         rt.phase = PH_STARTING;
         run_in(RT_START_DELAY_MS);
     }
@@ -601,6 +685,7 @@ void em_remote_get_status(struct em_remote_status *status) {
     }
     status->job = rt.job;
     status->last_result = rt.result;
+    status->target = rt.target_usb ? EM_REMOTE_TARGET_USB : EM_REMOTE_TARGET_BLE_PROFILE;
     status->profile = rt.profile;
     status->steps_total = rt.count;
     status->steps_typed = rt.typed;
@@ -636,16 +721,18 @@ void em_remote_confirm_pressed(void) {
 /* ---- After a reset in mid-job --------------------------------------------------------- */
 
 static uint8_t reset_profile;
-static bool reset_select_usb;
+static uint8_t reset_restore;
 
 static void reset_restore_handler(struct k_work *work) {
     ARG_UNUSED(work);
 
     LOG_WRN("rtype: reset during a job; selecting profile %u again%s", reset_profile,
-            reset_select_usb ? " and USB as the output" : "");
+            reset_restore == EM_REMOTE_RESTORE_USB   ? " and USB as the output"
+            : reset_restore == EM_REMOTE_RESTORE_BLE ? " and Bluetooth as the output"
+                                                     : "");
 
-    if (reset_select_usb) {
-        em_remote_port_select_transport(false);
+    if (reset_restore != EM_REMOTE_RESTORE_NONE) {
+        em_remote_port_select_transport(reset_restore == EM_REMOTE_RESTORE_BLE);
     }
     if (reset_profile < em_remote_port_profile_count()) {
         em_remote_port_select_profile(reset_profile);
@@ -658,8 +745,8 @@ static void reset_restore_handler(struct k_work *work) {
 
 static K_WORK_DELAYABLE_DEFINE(reset_restore_work, reset_restore_handler);
 
-void em_remote_restore_after_reset(uint8_t profile, bool select_usb) {
+void em_remote_restore_after_reset(uint8_t profile, uint8_t restore) {
     reset_profile = profile;
-    reset_select_usb = select_usb;
+    reset_restore = restore;
     k_work_schedule(&reset_restore_work, K_MSEC(RT_RESET_RESTORE_DELAY_MS));
 }

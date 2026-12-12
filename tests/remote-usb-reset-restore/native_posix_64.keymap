@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The keyboard was reset in the middle of a job for the USB host, late enough for ZMK to
+ * have saved the switched state: it comes up with USB preferred. The job had left a
+ * marker in storage saying "profile 0 was selected, and Bluetooth was preferred".
+ *
+ * The test puts that marker into storage and loads settings again, as at power-up. One
+ * second later Bluetooth is preferred again, and the output is the host of profile 0
+ * again. No request asked for it.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        connected = [00];
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    reload;
+    rpc-frame-interval-ms = <400>;
+
+    /* version 1, profile 0, make Bluetooth the preferred transport */
+    marker {
+        slot = <0>;
+        raw = [01 00 02];
+        raw-key = "emacro/rt";
+    };
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Status at t=400 and 800 (still as it came up), 1200 and 1600 (put back). */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,850) ZMK_MOCK_RELEASE(0,1,50)
+    >;
+};

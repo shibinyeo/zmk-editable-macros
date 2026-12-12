@@ -1,0 +1,15 @@
+emtest: seed slot 5 with 1 steps: status 0
+emtest: request 0, 7 bytes
+emtest: reply, 45 bytes
+emtest:   ab 0a 29 1a 27 f2 06 24 08 01 10 80 04 18 10 20 05 28 04 40 01 48 01 50
+emtest:   b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 a8 01 01 b8 01 03 ad
+emtest: request 1, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
+emtest: request 2, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 02 1a 05 82 07 02 08 0d ad
+emtest: request 3, 9 bytes
+emtest: reply, 47 bytes
+emtest:   ab 0a 2b 08 03 1a 27 f2 06 24 08 01 10 80 04 18 10 20 05 28 04 40 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 a8 01 01 b8 01 03 ad

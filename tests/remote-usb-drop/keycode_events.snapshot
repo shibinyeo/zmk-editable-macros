@@ -1,0 +1,50 @@
+emtest: seed slot 5 with 1 steps: status 0
+emtest: request 0, 57 bytes
+emtest: reply, 9 bytes
+emtest:   ab 0a 05 1a 03 fa 06 00 ad
+emtest: request 1, 17 bytes
+rtype: job 1 accepted: 16 keys for the USB host, waiting for the confirm key
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 01 1a 05 82 07 02 10 01 ad
+rtype: job 1 confirmed
+rtype: job 1: the USB host wanted, the output was Bluetooth profile 0
+emacro: remote typing marker saved
+rtport: prefer USB
+rtport: the output is now USB
+rtype: job 1: the USB host is the output
+rtype: job 1: typing 16 keys
+kp_pressed: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x07 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x07 implicit_mods 0x00 explicit_mods 0x00
+rtport: the USB host went away
+rtport: the output is now Bluetooth profile 0
+rtype: job 1: the target is no longer the output
+rtport: prefer Bluetooth
+rtype: job 1 ended with code 11, 4 of 16 keys typed, output back on Bluetooth, profile untouched
+emtest: request 2, 9 bytes
+emtest: reply, 58 bytes
+emtest:   ab 0a 36 08 02 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
+emtest:   a0 01 0a b0 01 01 b8 01 03 ad
+emacro: remote typing marker removed
+emtest: request 3, 9 bytes
+emtest: reply, 58 bytes
+emtest:   ab 0a 36 08 03 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
+emtest:   a0 01 0a b0 01 01 b8 01 03 ad
+emtest: request 4, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 04 1a 03 fa 06 00 ad
+emtest: request 5, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 05 1a 05 82 07 02 08 0c ad
+emtest: request 6, 9 bytes
+emtest: reply, 58 bytes
+emtest:   ab 0a 36 08 06 1a 32 f2 06 2f 08 01 10 80 04 18 10 20 05 28 01 30 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 0b 90 01 10 98 01 04
+emtest:   a0 01 0a b0 01 01 b8 01 03 ad

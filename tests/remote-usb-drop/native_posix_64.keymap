@@ -1,0 +1,57 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The USB host goes away in the middle of the text (the cable is pulled). ZMK then falls
+ * back to Bluetooth by itself, and what matters is that not one more key is typed: the
+ * rest of the text must not go into the client's own machine on Bluetooth profile 0.
+ *
+ * Sixteen keys at about 30 ms each would take half a second; the USB host goes away
+ * 150 ms after USB was made the preferred transport. In the log, after "the output is
+ * now Bluetooth profile 0" no key is pressed any more. Then Bluetooth is made the
+ * preferred transport again.
+ *
+ * A second job for the USB host is then refused: there is no USB host.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        prefer-ble;
+        connected = [00];
+        usb-unplug-after-ms = <150>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1000 ms. Status at t=1200 (typing) and 1600 (over); the second job is
+ * written at t=2000 and refused at t=2400; status at t=2800. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1950)
+    >;
+};

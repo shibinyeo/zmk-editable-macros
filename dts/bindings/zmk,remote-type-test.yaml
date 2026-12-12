@@ -25,8 +25,8 @@ properties:
   prefer-ble:
     type: boolean
     description: |
-      Bluetooth is the preferred transport to begin with. The output is then USB only
-      while the selected profile's host is not connected.
+      Bluetooth is the preferred transport to begin with. With a USB host there, the
+      output is then USB only while the selected profile's host is not connected.
   connect-after-ms:
     type: int
     description: |
@@ -35,3 +35,9 @@ properties:
   drop-after-ms:
     type: int
     description: A host that connected that way disconnects again this long afterwards.
+  usb-absent:
+    type: boolean
+    description: There is no USB host. Without this property there is one from the start.
+  usb-unplug-after-ms:
+    type: int
+    description: The USB host goes away this long after USB is made the preferred transport.

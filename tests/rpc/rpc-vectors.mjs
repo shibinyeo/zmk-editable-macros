@@ -150,11 +150,17 @@ const rt = {
       `remoteTypeStart: profile ${profile}, ${stepCount} steps` + (minDelay || maxDelay ? `, pauses ${minDelay}-${maxDelay} ms` : ""),
       pbBytes(112, [...pbUint(1, profile), ...pbUint(2, stepCount), ...pbUint(3, minDelay), ...pbUint(4, maxDelay)])
     ),
+  /** Target 1: the host on the USB cable. */
+  startUsb: (stepCount, minDelay = 0, maxDelay = 0) =>
+    raw(
+      `remoteTypeStart: the USB host, ${stepCount} steps` + (minDelay || maxDelay ? `, pauses ${minDelay}-${maxDelay} ms` : ""),
+      pbBytes(112, [...pbUint(2, stepCount), ...pbUint(3, minDelay), ...pbUint(4, maxDelay), ...pbUint(5, 1)])
+    ),
   cancel: () => raw("remoteTypeCancel", [...varint(113 << 3), 1]),
 };
 
 const RT_CODES = ["OK", "ERR_BUSY", "ERR_BAD_SEQUENCE", "ERR_TOO_LONG", "ERR_INVALID_STEP", "ERR_INVALID_PROFILE", "ERR_NOT_PAIRED",
-  "ERR_NOT_USB", "ERR_NOT_CONFIRMED", "ERR_CANCELLED", "ERR_CONNECT_TIMEOUT", "ERR_OUTPUT_LOST"];
+  "ERR_NOT_USB", "ERR_NOT_CONFIRMED", "ERR_CANCELLED", "ERR_CONNECT_TIMEOUT", "ERR_OUTPUT_LOST", "ERR_NO_USB_HOST", "ERR_SAME_OUTPUT"];
 const RT_STATES = ["IDLE", "WAITING_CONFIRM", "CONNECTING", "TYPING", "RESTORING"];
 const RT_REPLIES = { 110: "remoteTypeGetStatus", 111: "remoteTypeWrite", 112: "remoteTypeStart", 113: "remoteTypeCancel" };
 
@@ -170,8 +176,8 @@ function describeRemoteReply(coreBytes) {
   }
   const bits = (mask) => "[" + [...Array(n(4)).keys()].filter((p) => mask & (1 << p)).join(" ") + "]";
   return (
-    `${RT_REPLIES[field]}: ${RT_STATES[n(14)] ?? n(14)}, job ${n(15)} for profile ${n(17)}, ${n(19)} of ${n(18)} typed, last result ${RT_CODES[n(16)] ?? n(16)}; ` +
-    `output ${n(8) ? "USB" : "not USB"}, profile ${n(7)} selected, paired ${bits(n(5))}, connected ${bits(n(6))}; ` +
+    `${RT_REPLIES[field]}: ${RT_STATES[n(14)] ?? n(14)}, job ${n(15)} for ${n(22) === 1 ? "the USB host" : `profile ${n(17)}`}, ${n(19)} of ${n(18)} typed, last result ${RT_CODES[n(16)] ?? n(16)}; ` +
+    `output ${n(8) ? "USB" : "not USB"}, USB host ${n(21) ? "connected" : "absent"}, profile ${n(7)} selected, paired ${bits(n(5))}, connected ${bits(n(6))}; routes ${n(23)}; ` +
     `confirm ${n(9) ? `required within ${n(10)} ms` : "not required"}, connect within ${n(11)} ms, pauses ${n(12)}-${n(13)} ms, ` +
     `keys held ${n(20)} ms, up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}`
   );
@@ -361,6 +367,34 @@ Object.assign(TESTS, {
 
   // interval 400 ms
   "remote-reset-restore": [rt.status(), rt.status(), rt.status(), rt.status()],
+
+  // The other way round: the client's host is on Bluetooth, the text goes to the USB host.
+  // interval 400 ms; the confirm key goes down at t=1700 ms
+  "remote-usb-basic": [
+    rt.status(),
+    rt.write(0, hello),
+    rt.startUsb(hello.length),
+    rt.status(),
+    rt.status(),
+    rt.status(),
+  ],
+
+  // interval 400 ms; confirm key at t=1000 ms; the USB host goes away 150 ms after that
+  "remote-usb-drop": [
+    rt.write(0, sixteen),
+    rt.startUsb(16, 20, 20),
+    rt.status(),
+    rt.status(),
+    rt.write(0, two),
+    rt.startUsb(2), // no USB host any more
+    rt.status(),
+  ],
+
+  // interval 50 ms; the output is USB, so the USB host is the client's own machine
+  "remote-usb-rejects": [rt.status(), rt.write(0, two), rt.startUsb(2), rt.status()],
+
+  // interval 400 ms
+  "remote-usb-reset-restore": [rt.status(), rt.status(), rt.status(), rt.status()],
 });
 
 const EXPECTED_READBACK = { "rpc-roundtrip": { slot: 1, steps: signature }, "rpc-ringwrap": { slot: 0, steps: wrapSteps } };

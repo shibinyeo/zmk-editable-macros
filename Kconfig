@@ -88,9 +88,11 @@ config ZMK_REMOTE_TYPE
     depends on ZMK_EDITABLE_MACRO_STUDIO_RPC
     depends on (ZMK_USB && ZMK_BLE) || ZMK_REMOTE_TYPE_TEST_PORT
     help
-      Lets a ZMK Studio client that is connected over USB have the keyboard type a text
-      on one of its Bluetooth hosts: the keyboard selects that profile, waits for the
-      host, makes Bluetooth the output, types, and puts the profile and the output back.
+      Lets a ZMK Studio client have the keyboard type a text on another host than its
+      own. For a client on USB that is one of the Bluetooth hosts: the keyboard selects
+      that profile, waits for the host, makes Bluetooth the output, types, and puts the
+      profile and the output back. For a client on Bluetooth it is the USB host: the
+      keyboard makes USB the output, types, and makes Bluetooth the output again.
       The text is held in RAM for the duration and is never stored.
 
 if ZMK_REMOTE_TYPE

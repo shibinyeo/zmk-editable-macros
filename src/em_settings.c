@@ -39,7 +39,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 /*
  * Remote typing leaves this while a job has the output switched away: the profile to go
- * back to, and whether USB has to be made the preferred transport again. The job deletes
+ * back to, and which transport has to be made the preferred one again. The job deletes
  * it when it has put things back. Found at start-up, it means the keyboard was reset in
  * mid-job, and whatever ZMK had saved by then is undone. It never holds any of the text.
  */
@@ -61,8 +61,8 @@ static int em_settings_set(const char *name, size_t len, settings_read_cb read_c
         uint8_t marker[3];
 
         if (len == sizeof(marker) && read_cb(cb_arg, marker, sizeof(marker)) == sizeof(marker) &&
-            marker[0] == EM_REMOTE_MARKER_VERSION) {
-            em_remote_restore_after_reset(marker[1], marker[2] != 0);
+            marker[0] == EM_REMOTE_MARKER_VERSION && marker[2] <= EM_REMOTE_RESTORE_BLE) {
+            em_remote_restore_after_reset(marker[1], marker[2]);
         } else {
             LOG_WRN("emacro: ignoring a remote typing marker that does not look right");
         }
@@ -144,8 +144,8 @@ int em_settings_delete(uint8_t slot) {
 
 #if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE)
 
-int em_settings_save_remote_marker(uint8_t prev_profile, bool select_usb) {
-    const uint8_t marker[3] = {EM_REMOTE_MARKER_VERSION, prev_profile, select_usb ? 1 : 0};
+int em_settings_save_remote_marker(uint8_t prev_profile, uint8_t restore) {
+    const uint8_t marker[3] = {EM_REMOTE_MARKER_VERSION, prev_profile, restore};
 
     LOG_DBG("emacro: remote typing marker saved");
     return settings_save_one(EM_SETTINGS_REMOTE_KEY, marker, sizeof(marker));
