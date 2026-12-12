@@ -1,0 +1,49 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * A text longer than the default limit: with CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS=1024, 600
+ * steps are written in 38 requests and typed in one job. The log shows the alphabet 23
+ * times and two letters more, in order, and the job ending with 600 of 600.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connected = [02];
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <20>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* The start request is in at t=780 ms. Confirm key at t=900 ms; 600 keys at 3 to 5 ms
+ * each are done well before the test ends at t=5950 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,700)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,5000)
+    >;
+};

@@ -43,6 +43,9 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define RT_MAX_STEPS CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS
 
+/* Positions in the text are kept in 16 bits. */
+BUILD_ASSERT(RT_MAX_STEPS <= UINT16_MAX, "CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS must fit in 16 bits");
+
 /* How often the connection is looked at while waiting for the host. */
 #define RT_POLL_MS 50
 /* Without a confirm key the job would otherwise start inside the request handler; this

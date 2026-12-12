@@ -115,9 +115,10 @@ config ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS
 config ZMK_REMOTE_TYPE_MAX_STEPS
     int "Maximum key taps in one text"
     default 512
-    range 1 4096
+    range 1 32768
     help
-      Each step is one key tap and uses 4 bytes of RAM.
+      Each step is one key tap and uses 4 bytes of RAM. A whole file of about 400
+      lines needs some 16384 steps, which is 64 KB.
 
 config ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS
     int "How long to wait for the Bluetooth host to connect, in milliseconds"

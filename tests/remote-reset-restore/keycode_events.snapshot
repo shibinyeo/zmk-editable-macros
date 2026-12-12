@@ -3,23 +3,23 @@ emtest: stored 3 raw bytes at emacro/rt: result 0
 emacro: slot 5 loaded, 1 steps
 emtest: RAM cleared and settings reloaded: result 0
 emtest: request 0, 7 bytes
-emtest: reply, 38 bytes
-emtest:   ab 0a 22 1a 20 f2 06 1d 08 01 10 80 04 18 10 20 05 28 04 30 04 38 02 48
-emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 ad
+emtest: reply, 41 bytes
+emtest:   ab 0a 25 1a 23 f2 06 20 08 01 10 80 04 18 10 20 05 28 04 30 04 38 02 48
+emtest:   01 50 b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 ad
 emtest: request 1, 9 bytes
-emtest: reply, 40 bytes
-emtest:   ab 0a 24 08 01 1a 20 f2 06 1d 08 01 10 80 04 18 10 20 05 28 04 30 04 38
-emtest:   02 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 ad
+emtest: reply, 43 bytes
+emtest:   ab 0a 27 08 01 1a 23 f2 06 20 08 01 10 80 04 18 10 20 05 28 04 30 04 38
+emtest:   02 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 ad
 rtype: reset during a job; selecting profile 0 again and USB as the output
 rtport: prefer USB
 rtport: the output is now USB
 rtport: select profile 0
 emtest: request 2, 9 bytes
-emtest: reply, 40 bytes
-emtest:   ab 0a 24 08 02 1a 20 f2 06 1d 08 01 10 80 04 18 10 20 05 28 04 30 04 40
-emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 ad
+emtest: reply, 43 bytes
+emtest:   ab 0a 27 08 02 1a 23 f2 06 20 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 ad
 emacro: remote typing marker removed
 emtest: request 3, 9 bytes
-emtest: reply, 40 bytes
-emtest:   ab 0a 24 08 03 1a 20 f2 06 1d 08 01 10 80 04 18 10 20 05 28 04 30 04 40
-emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 ad
+emtest: reply, 43 bytes
+emtest:   ab 0a 27 08 03 1a 23 f2 06 20 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest:   01 48 01 50 b0 ea 01 58 98 75 60 28 68 a0 01 a0 01 28 ad

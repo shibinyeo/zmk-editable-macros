@@ -106,11 +106,12 @@ Pressed while a job waits, it starts the job; pressed while a job runs, it stops
 | Pause after it connects | 500 ms | `CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS` |
 | Key held for | 20 to 60 ms | `CONFIG_ZMK_REMOTE_TYPE_TAP_MS` |
 | Pause between keys | 40 to 160 ms, about one in sixteen longer | `CONFIG_ZMK_REMOTE_TYPE_MIN_DELAY_MS`, `_MAX_DELAY_MS`; a request can set its own |
-| Steps per text | 512 (2 KB of RAM) | `CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS` |
+| Steps per text | 512 (2 KB of RAM); up to 32768 | `CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS` |
 
 How it behaves:
 
 - **Four requests** on Studio's `core` subsystem, described in `core.proto` in the messages fork: status (which also lists the paired and connected profiles), write steps, start, cancel. Steps are the same values macros use.
+- **Speed.** Each key gets its own random hold time and its own random pause. On average a keystroke takes the hold time, plus the mean of the shortest and longest pause, plus an eighth of the longest pause for the occasional longer one: 160 ms with the defaults, about 75 words a minute. The status reports the hold time and the default pauses so that a client can show the speed, and a start request can carry its own pauses.
 - **A request is refused** if the profile does not exist or has no host paired, if the output is not USB, or if a job is in progress. A refused text is erased.
 - **Who may ask.** With the confirm key, the key press is the permission, and the requests work while Studio is locked. Without it (`CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n`) write, start and cancel need Studio unlocked.
 - **Every end goes through one restore.** Finished, cancelled, the host not connecting in time, or the host no longer being the output: the job releases the key it holds, waits for the last report to leave, makes USB the preferred output again if it changed that, and selects the earlier profile again if it changed that. The output is checked before and after every key, so when the host drops off and ZMK falls back to USB, the rest of the text is not typed into the USB host.
@@ -172,6 +173,7 @@ The tests use ZMK's snapshot harness on `native_posix_64`, so they run on a PC. 
 | `remote-confirm-off` | Without a confirm key the requests need Studio unlocked, and the job starts on its own |
 | `remote-prefer-ble`, `remote-same-profile` | Only what the job changed is changed back: the transport preference, the profile, or both |
 | `remote-reset-restore` | A marker left by a reset in mid-job puts the output and the profile back at start-up |
+| `remote-long` | With the limit raised to 1024, a 600-step text written in 38 requests is typed complete and in order |
 | `remote-marker-kept` | The marker outlives the job by ZMK's save delay, and a second job in that time keeps its own marker |
 
 The `rpc-*` tests run ZMK's real RPC thread, framing, dispatch and locking; only the wire is replaced. Their request frames come from the TypeScript Studio client's own encoder (`tests/rpc/rpc-vectors.mjs gen`), and `tests/rpc/rpc-vectors.mjs decode <test>` decodes the firmware's replies with the same client.

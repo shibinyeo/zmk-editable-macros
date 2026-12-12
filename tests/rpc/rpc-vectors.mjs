@@ -173,7 +173,7 @@ function describeRemoteReply(coreBytes) {
     `${RT_REPLIES[field]}: ${RT_STATES[n(14)] ?? n(14)}, job ${n(15)} for profile ${n(17)}, ${n(19)} of ${n(18)} typed, last result ${RT_CODES[n(16)] ?? n(16)}; ` +
     `output ${n(8) ? "USB" : "not USB"}, profile ${n(7)} selected, paired ${bits(n(5))}, connected ${bits(n(6))}; ` +
     `confirm ${n(9) ? `required within ${n(10)} ms` : "not required"}, connect within ${n(11)} ms, pauses ${n(12)}-${n(13)} ms, ` +
-    `up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}`
+    `keys held ${n(20)} ms, up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}`
   );
 }
 
@@ -269,6 +269,11 @@ const TESTS = {
 const hello = [letter("h", MOD.LSFT), letter("i"), key(0x1e, MOD.LSFT), K.SPACE, K.ENTER];
 const two = [letter("o"), letter("k")];
 const sixteen = Array.from({ length: 16 }, (_, i) => letter("abcdefghijklmnop"[i]));
+// 600 steps, more than the default limit of 512: the alphabet over and over, so that the
+// order shows in the log.
+const long = Array.from({ length: 600 }, (_, i) => letter("abcdefghijklmnopqrstuvwxyz"[i % 26]));
+const longWrites = [];
+for (let offset = 0; offset < long.length; offset += 16) longWrites.push(rt.write(offset, long.slice(offset, offset + 16)));
 
 Object.assign(TESTS, {
   // interval 400 ms; the confirm key goes down at t=1700 ms (see the keymap)
@@ -350,6 +355,9 @@ Object.assign(TESTS, {
     rt.write(0, two), rt.start(2, 2), rt.status(),
     rt.write(0, two), rt.start(2, 2), rt.status(), rt.status(), rt.status(), rt.status(),
   ],
+
+  // interval 20 ms: 38 writes by t=760 ms, start at t=780 ms; confirm key at t=900 ms
+  "remote-long": [...longWrites, rt.start(2, long.length)],
 
   // interval 400 ms
   "remote-reset-restore": [rt.status(), rt.status(), rt.status(), rt.status()],

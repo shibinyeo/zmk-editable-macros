@@ -1,8 +1,8 @@
 emtest: seed slot 5 with 1 steps: status 0
 emtest: request 0, 7 bytes
-emtest: reply, 35 bytes
-emtest:   ab 0a 1f 1a 1d f2 06 1a 08 01 10 80 04 18 10 20 05 28 04 40 01 48 01 50
-emtest:   b0 ea 01 58 98 75 60 03 68 06 ad
+emtest: reply, 38 bytes
+emtest:   ab 0a 22 1a 20 f2 06 1d 08 01 10 80 04 18 10 20 05 28 04 40 01 48 01 50
+emtest:   b0 ea 01 58 98 75 60 03 68 06 a0 01 04 ad
 emtest: request 1, 29 bytes
 emtest: reply, 11 bytes
 emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
@@ -11,9 +11,10 @@ rtype: job 1 accepted: 5 keys for profile 2, waiting for the confirm key
 emtest: reply, 13 bytes
 emtest:   ab 0a 09 08 02 1a 05 82 07 02 10 01 ad
 emtest: request 3, 9 bytes
-emtest: reply, 47 bytes
-emtest:   ab 0a 2b 08 03 1a 27 f2 06 24 08 01 10 80 04 18 10 20 05 28 04 40 01 48
-emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 70 01 78 01 88 01 02 90 01 05 ad
+emtest: reply, 50 bytes
+emtest:   ab 0a 2e 08 03 1a 2a f2 06 27 08 01 10 80 04 18 10 20 05 28 04 40 01 48
+emtest:   01 50 b0 ea 01 58 98 75 60 03 68 06 70 01 78 01 88 01 02 90 01 05 a0 01
+emtest:   04 ad
 rtype: job 1 confirmed
 rtype: job 1: profile 2 wanted, profile 0 was selected
 rtport: select profile 2
@@ -34,17 +35,17 @@ kp_released: usage_page 0x07 keycode 0x2C implicit_mods 0x00 explicit_mods 0x00
 kp_pressed: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
 kp_released: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
 emtest: request 4, 9 bytes
-emtest: reply, 52 bytes
-emtest:   ab 0a 30 08 04 1a 2c f2 06 29 08 01 10 80 04 18 10 20 05 28 04 30 04 38
+emtest: reply, 55 bytes
+emtest:   ab 0a 33 08 04 1a 2f f2 06 2c 08 01 10 80 04 18 10 20 05 28 04 30 04 38
 emtest:   02 48 01 50 b0 ea 01 58 98 75 60 03 68 06 70 04 78 01 88 01 02 90 01 05
-emtest:   98 01 05 ad
+emtest:   98 01 05 a0 01 04 ad
 rtport: prefer USB
 rtport: the output is now USB
 rtport: select profile 0
 rtype: job 1 ended with code 0, 5 of 5 keys typed, output back on USB, profile selected again
 emacro: remote typing marker removed
 emtest: request 5, 9 bytes
-emtest: reply, 50 bytes
-emtest:   ab 0a 2e 08 05 1a 2a f2 06 27 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest: reply, 53 bytes
+emtest:   ab 0a 31 08 05 1a 2d f2 06 2a 08 01 10 80 04 18 10 20 05 28 04 30 04 40
 emtest:   01 48 01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 88 01 02 90 01 05 98 01
-emtest:   05 ad
+emtest:   05 a0 01 04 ad

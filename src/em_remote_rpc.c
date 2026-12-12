@@ -116,6 +116,7 @@ static zmk_studio_Response remote_type_get_status(const zmk_studio_Request *req)
         .profile = job.profile,
         .steps_total = job.steps_total,
         .steps_typed = job.steps_typed,
+        .tap_ms = CONFIG_ZMK_REMOTE_TYPE_TAP_MS,
     };
 
     return RT_RESPONSE(remote_type_get_status, status);
