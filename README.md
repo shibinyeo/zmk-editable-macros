@@ -2,7 +2,7 @@
 
 A ZMK module that adds macros whose key sequences are stored on the keyboard and can be changed without rebuilding or reflashing firmware. ZMK itself is not modified.
 
-**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
+**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Typing on another host (below) is tested on a PC only so far. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
 
 Built and tested against ZMK v0.3.0 (`edf5c0814f`).
 
@@ -83,6 +83,42 @@ When the firmware is built with ZMK Studio, the module adds six requests to Stud
 
 Reading or changing macros needs Studio unlocked, like changing the keymap. Only the request that reports what the keyboard supports is answered while locked.
 
+## Typing on another host
+
+With USB and Bluetooth both in the build, a client on the USB host can ask the keyboard to type a text on the host of a Bluetooth profile. The keyboard waits for a confirm key, selects the profile, waits for that host to connect, types the text with random pauses, and then makes USB the output and the earlier profile the selected one again.
+
+Add the confirm key to the keymap:
+
+```dts
+#include <behaviors/remote_type.dtsi>
+
+// in a layer:
+&rtype_confirm
+```
+
+Pressed while a job waits, it starts the job; pressed while a job runs, it stops it. The feature is built when the keymap has that key, Studio support is on and the messages fork is used.
+
+| | Default | Kconfig |
+|---|---|---|
+| Confirm key required | yes | `CONFIG_ZMK_REMOTE_TYPE_CONFIRM` |
+| Wait for the confirm key | 30 s | `CONFIG_ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS` |
+| Wait for the host to connect | 15 s | `CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS` |
+| Pause after it connects | 500 ms | `CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS` |
+| Key held for | 20 to 60 ms | `CONFIG_ZMK_REMOTE_TYPE_TAP_MS` |
+| Pause between keys | 40 to 160 ms, about one in sixteen longer | `CONFIG_ZMK_REMOTE_TYPE_MIN_DELAY_MS`, `_MAX_DELAY_MS`; a request can set its own |
+| Steps per text | 512 (2 KB of RAM) | `CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS` |
+
+How it behaves:
+
+- **Four requests** on Studio's `core` subsystem, described in `core.proto` in the messages fork: status (which also lists the paired and connected profiles), write steps, start, cancel. Steps are the same values macros use.
+- **A request is refused** if the profile does not exist or has no host paired, if the output is not USB, or if a job is in progress. A refused text is erased.
+- **Who may ask.** With the confirm key, the key press is the permission, and the requests work while Studio is locked. Without it (`CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n`) write, start and cancel need Studio unlocked.
+- **Every end goes through one restore.** Finished, cancelled, the host not connecting in time, or the host no longer being the output: the job releases the key it holds, waits for the last report to leave, makes USB the preferred output again if it changed that, and selects the earlier profile again if it changed that. The output is checked before and after every key, so when the host drops off and ZMK falls back to USB, the rest of the text is not typed into the USB host.
+- **A reset in mid-job is undone.** Once the host connects, the job stores a 3-byte marker (`emacro/rt`) with what to put back. At start-up a marker found there is acted on. The marker is removed only after ZMK's own delayed save has stored what the job put back.
+- **The text is not kept.** It is held in RAM, never logged, erased when the job ends, and erased after 30 seconds if it was written and not started.
+- **ZMK answers Studio only on the output in use**, so while the keyboard types on Bluetooth, the USB client gets no answers. A status request sent then is answered once the output is USB again.
+- ZMK is not patched: the job calls the functions the `&bt` and `&out` keys call. ZMK has no function that tells the preferred transport, so the job changes the preference only if, with the host connected, the output is still not that host.
+
 ## How it works
 
 - **Steps** are the 32-bit value `&kp` takes as its parameter: modifiers, HID usage page and usage id. Keyboard and consumer pages are accepted.
@@ -127,7 +163,20 @@ The tests use ZMK's snapshot harness on `native_posix_64`, so they run on a PC. 
 | `rpc-locked` | While Studio is locked only the probe is answered; after unlocking, the macro is as it was |
 | `rpc-ringwrap` | 241 steps in 30 requests wrap the firmware's receive buffer many times and read back identical |
 
+| `remote-basic` | A text is typed on the chosen profile after the confirm key; the output and the profile are put back |
+| `remote-rejects` | Bad sequences, bad steps, too long, no such profile, not paired, busy: each refused with its own code, and nothing is switched |
+| `remote-not-usb` | A request is refused when the output is not USB |
+| `remote-timeouts` | No confirm key in time: nothing switched, the text erased. Host not connecting in time: the profile selected back |
+| `remote-drop` | The host disconnects in mid-text: typing stops at once and everything is put back |
+| `remote-cancel` | The confirm key pressed again stops the job; the held key is released first |
+| `remote-confirm-off` | Without a confirm key the requests need Studio unlocked, and the job starts on its own |
+| `remote-prefer-ble`, `remote-same-profile` | Only what the job changed is changed back: the transport preference, the profile, or both |
+| `remote-reset-restore` | A marker left by a reset in mid-job puts the output and the profile back at start-up |
+| `remote-marker-kept` | The marker outlives the job by ZMK's save delay, and a second job in that time keeps its own marker |
+
 The `rpc-*` tests run ZMK's real RPC thread, framing, dispatch and locking; only the wire is replaced. Their request frames come from the TypeScript Studio client's own encoder (`tests/rpc/rpc-vectors.mjs gen`), and `tests/rpc/rpc-vectors.mjs decode <test>` decodes the firmware's replies with the same client.
+
+The `remote-*` tests run the real job, requests and settings storage; a `zmk,remote-type-test` node stands in for the keyboard's USB and Bluetooth outputs, since `native_posix_64` has neither. Their request frames are encoded by hand in the same script, because the TypeScript client does not know these requests.
 
 Devicetree-only test aids exist for these tests and for first hardware bring-up. A `zmk,editable-macro-test` node fills slots at start-up and can feed request frames to the RPC thread, and `&emtest` performs store operations from a key press. None of it is built unless a keymap declares it.
 
@@ -136,3 +185,4 @@ Devicetree-only test aids exist for these tests and for first hardware bring-up.
 - Taps only: no holding a key across other keys, no pauses.
 - Macros are stored as plain data in the settings partition. ZMK's `settings_reset` firmware erases them along with everything else.
 - Macros live on the device that runs the keymap. A dongle and a keyboard half used as central each have their own.
+- Typing on another host: taps only, for a US layout on that host. Keys pressed by hand during a job go to that host too. For about a minute after a job (ZMK's save delay), a reset selects the profile and output from before the job, even if they were changed by hand in that minute.

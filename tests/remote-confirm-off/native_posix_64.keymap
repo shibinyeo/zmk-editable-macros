@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * With the confirm key turned off (CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n), the requests need
+ * ZMK Studio unlocked, like every request that changes something. While locked, only the
+ * status request is answered. After the unlock key is pressed, a write and a start are
+ * accepted, and the job runs without waiting for anyone: select, connect, type, restore.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&studio_unlock &rtype_confirm &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <200>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Three requests while locked; the unlock key at t=700 ms; write at t=800, start at
+ * t=1000, status at t=1200, 1400 and 1600. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(1,0,100) ZMK_MOCK_RELEASE(1,0,500)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1300)
+    >;
+};

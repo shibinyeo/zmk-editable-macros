@@ -1,0 +1,49 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The target profile is already the selected one and its host is already connected; the
+ * output is USB only because USB is preferred. Then there is no profile to change, and
+ * so none to change back: the log shows the transport preference going to Bluetooth and
+ * back to USB, and not a single profile selection.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        active-profile = <2>;
+        connected = [02];
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1000 ms. Status at t=1200 and 1600. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,700)
+    >;
+};

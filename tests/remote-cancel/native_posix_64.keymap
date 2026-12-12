@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The confirm key pressed a second time stops the job. Sixteen keys at about 40 ms each
+ * take over half a second; the second press comes 350 ms after the first, in the middle
+ * of the text. The key that is down is released, nothing more is typed, and the output
+ * and the profile are put back.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1000 ms and again at t=1350 ms. Status at t=1200 (typing), 1600 (the
+ * 200 ms that let the last report leave ended at t=1550) and 2000. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,300)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,700)
+    >;
+};

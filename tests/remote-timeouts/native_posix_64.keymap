@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The two waits that can run out.
+ *
+ * First job: the confirm key is not pressed. After 300 ms the job is dropped. Nothing
+ * was selected or typed, and the text is gone: a start with the same count is refused.
+ *
+ * Second job: confirmed, but the host on profile 2 never connects. After 250 ms the job
+ * is given up and profile 0 is selected again. The transport preference was never
+ * changed, so it is not changed back, and no key was sent anywhere.
+ *
+ * The confirm key pressed afterwards, with nothing waiting, does nothing.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        /* no connect-after-ms: hosts never connect */
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <200>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1500 ms, for the second job, and again at t=1900 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,1300)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,350)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,50)
+    >;
+};

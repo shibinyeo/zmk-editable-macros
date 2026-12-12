@@ -1,0 +1,662 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * Remote typing: type a text on a Bluetooth host, on request from a USB client.
+ *
+ * A job walks through these phases on the system work queue, the context ZMK's own
+ * output and profile keys run in:
+ *
+ *   wait for the confirm key (unless turned off)
+ *   select the target profile, wait for its host to connect
+ *   make Bluetooth the output, let the link settle
+ *   type the steps, one key event at a time, with random pauses
+ *   wait for the last report to leave, then put the output and the profile back
+ *
+ * Whatever ends the job (done, timeout, cancel, the host dropping off) goes through the
+ * same last phase, so there is exactly one place that restores, and no path around it.
+ *
+ * ZMK is not patched. It offers no way to ask which transport is preferred, only what
+ * the output is at this moment, so the job works that out from behaviour: once the
+ * target host is connected, the output is Bluetooth exactly if Bluetooth was already
+ * preferred. Only if it was not does the job change the preference, and only then does
+ * it change it back.
+ *
+ * The steps are a text someone chose not to store. They stay in RAM, are not logged,
+ * and are erased when the job ends or when they were written but never started.
+ */
+
+#include <string.h>
+
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+#include <zmk/events/keycode_state_changed.h>
+
+#include <zmk_editable_macros/em.h>
+#include <zmk_editable_macros/em_remote.h>
+
+LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
+
+#define RT_MAX_STEPS CONFIG_ZMK_REMOTE_TYPE_MAX_STEPS
+
+/* How often the connection is looked at while waiting for the host. */
+#define RT_POLL_MS 50
+/* Without a confirm key the job would otherwise start inside the request handler; this
+ * lets the reply to the start request leave over USB before the output can change. */
+#define RT_START_DELAY_MS 250
+/* ZMK queues Bluetooth key reports and looks the connection up when it sends them, so
+ * the last release must be on its way before the profile is changed back. */
+#define RT_FLUSH_MS 200
+/* Steps written but not started are erased after this long. */
+#define RT_STAGE_KEEP_MS 30000
+/* After a reset in mid-job: when to put things back, once Bluetooth is up. */
+#define RT_RESET_RESTORE_DELAY_MS 1000
+
+#define RT_DELAY_LIMIT_MS 2000
+
+#if IS_ENABLED(CONFIG_SETTINGS)
+/*
+ * ZMK writes the selected profile and the preferred transport to storage
+ * CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE after their last change. A job longer than that
+ * gets its own selection stored, and what the job puts back is stored only that long
+ * after the job. So the reset marker stays until then, and a tenth longer: a reset in
+ * that time finds the marker and puts things back again.
+ */
+#define RT_MARKER_KEEP_MS (CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE + CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE / 10)
+#endif
+
+#if IS_ENABLED(CONFIG_SETTINGS) && !IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_TEST_PORT)
+/*
+ * ZMK saves the selected profile CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE after it changes. The
+ * job writes its reset marker when the host connects. Keeping the wait for the host
+ * shorter than the debounce means the changed profile can never reach storage before
+ * the marker that undoes it.
+ */
+BUILD_ASSERT(CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS + 5000 <= CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE,
+             "CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS must be at least 5 seconds shorter than "
+             "CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE");
+#endif
+
+enum rt_phase {
+    PH_IDLE,
+    PH_WAIT_CONFIRM,
+    PH_STARTING,
+    PH_CONNECTING,
+    PH_SETTLING,
+    PH_TYPING,
+    PH_FINISHING,
+};
+
+static K_MUTEX_DEFINE(rt_lock);
+
+/* Written by the RPC thread only while no job is in progress; read by the job. */
+static uint32_t rt_steps[RT_MAX_STEPS];
+
+static struct {
+    /* Shared with the RPC thread; guarded by rt_lock. */
+    enum rt_phase phase;
+    bool cancel;
+    uint16_t staged;
+    uint16_t count;
+    uint16_t typed;
+    uint8_t profile;
+    uint32_t job;
+    enum em_remote_code result;
+    uint16_t min_delay_ms;
+    uint16_t max_delay_ms;
+    int64_t next_due;
+
+    /* Touched only on the system work queue. */
+    enum em_remote_code outcome;
+    uint16_t index;
+    uint8_t prev_profile;
+    bool profile_switched;
+    bool transport_switched;
+    bool marker_saved;
+    bool key_down;
+    uint32_t down_step;
+    int64_t deadline;
+    uint32_t rng;
+} rt;
+
+static void rt_work_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(rt_work, rt_work_handler);
+
+static void stage_expiry_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(stage_expiry_work, stage_expiry_handler);
+
+#if IS_ENABLED(CONFIG_SETTINGS)
+/* Runs on the system work queue, like the job, so the two never overlap. */
+static void marker_remove_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    /* A job that began meanwhile has written its own marker; that one stays. */
+    if (!rt.marker_saved) {
+        em_settings_delete_remote_marker();
+    }
+}
+
+static K_WORK_DELAYABLE_DEFINE(marker_remove_work, marker_remove_handler);
+#endif
+
+/* Caller holds rt_lock. */
+static void wipe_steps(void) {
+    memset(rt_steps, 0, sizeof(rt_steps));
+    rt.staged = 0;
+}
+
+/* Caller holds rt_lock, or is the work handler. */
+static void run_in(uint32_t delay_ms) {
+    rt.next_due = k_uptime_get() + delay_ms;
+    k_work_reschedule(&rt_work, K_MSEC(delay_ms));
+}
+
+static void set_phase(enum rt_phase phase) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    rt.phase = phase;
+    k_mutex_unlock(&rt_lock);
+}
+
+/* ---- Pauses ------------------------------------------------------------------------ */
+
+/* The pauses only have to look unevenly spaced, so a small generator seeded from the
+ * moment the job starts is enough, and needs no entropy driver. */
+static uint32_t rnd(void) {
+    uint32_t x = rt.rng;
+
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    rt.rng = x;
+    return x;
+}
+
+static uint32_t rnd_between(uint32_t low, uint32_t high) {
+    return (high <= low) ? low : low + rnd() % (high - low + 1);
+}
+
+/* How long a key stays down: half to one and a half times the configured tap. */
+static uint32_t hold_time(void) {
+    return rnd_between(MAX(1, CONFIG_ZMK_REMOTE_TYPE_TAP_MS / 2),
+                       CONFIG_ZMK_REMOTE_TYPE_TAP_MS + CONFIG_ZMK_REMOTE_TYPE_TAP_MS / 2);
+}
+
+/* The pause before the next key. About one key in sixteen is followed by a longer one,
+ * as when someone hesitates. Never more than four times the longest pause. */
+static uint32_t gap_time(void) {
+    uint32_t gap = rnd_between(rt.min_delay_ms, rt.max_delay_ms);
+
+    if ((rnd() & 0xF) == 0) {
+        gap += rnd_between(rt.max_delay_ms, 3 * (uint32_t)rt.max_delay_ms);
+    }
+    return gap;
+}
+
+/* ---- The job ------------------------------------------------------------------------ */
+
+/* A key this job pressed is always released by this job, whatever ends it. */
+static void release_key(void) {
+    if (rt.key_down) {
+        raise_zmk_keycode_state_changed_from_encoded(rt.down_step, false, k_uptime_get());
+        rt.key_down = false;
+    }
+}
+
+/* Every job ends here. The restore itself happens in complete(), @p flush_ms later. */
+static void begin_finish(enum em_remote_code outcome, uint32_t flush_ms) {
+    release_key();
+    rt.outcome = outcome;
+    set_phase(PH_FINISHING);
+    run_in(flush_ms);
+}
+
+static void complete(void) {
+    bool transport = rt.transport_switched;
+    bool profile = rt.profile_switched;
+
+    /* The transport first, so that keys go to USB again from this point on. */
+    if (rt.transport_switched) {
+        int err = em_remote_port_select_transport(false);
+        if (err < 0) {
+            LOG_ERR("rtype: could not select USB again (%d)", err);
+        }
+        rt.transport_switched = false;
+    }
+    if (rt.profile_switched) {
+        int err = em_remote_port_select_profile(rt.prev_profile);
+        if (err < 0) {
+            LOG_ERR("rtype: could not select profile %u again (%d)", rt.prev_profile, err);
+        }
+        rt.profile_switched = false;
+    }
+#if IS_ENABLED(CONFIG_SETTINGS)
+    if (rt.marker_saved) {
+        rt.marker_saved = false;
+        k_work_reschedule(&marker_remove_work, K_MSEC(RT_MARKER_KEEP_MS));
+    }
+#endif
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    wipe_steps();
+    rt.result = rt.outcome;
+    rt.cancel = false;
+    rt.phase = PH_IDLE;
+    uint32_t job = rt.job;
+    uint16_t typed = rt.typed;
+    uint16_t count = rt.count;
+    k_mutex_unlock(&rt_lock);
+
+    LOG_DBG("rtype: job %u ended with code %d, %u of %u keys typed, %s%s", job, rt.outcome, typed,
+            count, transport ? "output back on USB, " : "output preference untouched, ",
+            profile ? "profile selected again" : "profile untouched");
+}
+
+static void begin_switch(void) {
+    uint8_t target = rt.profile;
+
+    /* Both were checked when the job was accepted, but a confirm wait lies in between. */
+    if (!em_remote_port_output_is_usb()) {
+        LOG_DBG("rtype: job %u: the output is no longer USB", rt.job);
+        begin_finish(EM_REMOTE_ERR_NOT_USB, 0);
+        return;
+    }
+    if (!em_remote_port_profile_paired(target)) {
+        LOG_DBG("rtype: job %u: profile %u is no longer paired", rt.job, target);
+        begin_finish(EM_REMOTE_ERR_NOT_PAIRED, 0);
+        return;
+    }
+
+    rt.prev_profile = em_remote_port_active_profile();
+    rt.rng = k_cycle_get_32() ^ ((uint32_t)k_uptime_get() * 2654435761u) ^ (rt.job << 16);
+    if (rt.rng == 0) {
+        rt.rng = 1;
+    }
+
+    LOG_DBG("rtype: job %u: profile %u wanted, profile %u was selected", rt.job, target,
+            rt.prev_profile);
+
+    if (rt.prev_profile != target) {
+        /* Set before the call, so that the restore happens even if the call half-works. */
+        rt.profile_switched = true;
+        int err = em_remote_port_select_profile(target);
+        if (err < 0) {
+            LOG_ERR("rtype: could not select profile %u (%d)", target, err);
+            begin_finish(EM_REMOTE_ERR_INVALID_PROFILE, 0);
+            return;
+        }
+    }
+
+    rt.deadline = k_uptime_get() + CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS;
+    set_phase(PH_CONNECTING);
+    run_in(0);
+}
+
+static void poll_connection(int64_t now) {
+    uint8_t target = rt.profile;
+
+    if (em_remote_port_profile_ready(target)) {
+        /* With the host connected, the output is Bluetooth exactly if Bluetooth was
+         * already the preferred transport. If it is not, prefer it, and remember to
+         * undo that. */
+        bool need_transport = !em_remote_port_output_is_ble(target) && !rt.transport_switched;
+
+#if IS_ENABLED(CONFIG_SETTINGS)
+        if (!rt.marker_saved) {
+            /* The marker of an earlier job may still be waiting to be removed. */
+            k_work_cancel_delayable(&marker_remove_work);
+            int err = em_settings_save_remote_marker(rt.prev_profile, need_transport);
+            if (err < 0) {
+                LOG_WRN("rtype: reset marker not saved (%d)", err);
+            }
+            rt.marker_saved = true;
+        }
+#endif
+
+        if (need_transport) {
+            rt.transport_switched = true;
+            em_remote_port_select_transport(true);
+        }
+
+        if (em_remote_port_output_is_ble(target)) {
+            LOG_DBG("rtype: job %u: profile %u is connected and is the output", rt.job, target);
+            set_phase(PH_SETTLING);
+            run_in(CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS);
+            return;
+        }
+    }
+
+    if (now >= rt.deadline) {
+        LOG_DBG("rtype: job %u: profile %u did not connect in time", rt.job, target);
+        begin_finish(EM_REMOTE_ERR_CONNECT_TIMEOUT, 0);
+        return;
+    }
+
+    run_in(RT_POLL_MS);
+}
+
+static void type_next(int64_t now) {
+    uint8_t target = rt.profile;
+
+    /*
+     * Looked at around every key. If the host drops off, ZMK falls back to USB on its
+     * own, and the rest of the text must not be typed into this computer.
+     */
+    bool output_ok = em_remote_port_output_is_ble(target);
+
+    if (rt.key_down) {
+        release_key();
+        if (!output_ok) {
+            LOG_DBG("rtype: job %u: profile %u is no longer the output", rt.job, target);
+            begin_finish(EM_REMOTE_ERR_OUTPUT_LOST, 0);
+            return;
+        }
+
+        rt.index++;
+        k_mutex_lock(&rt_lock, K_FOREVER);
+        rt.typed = rt.index;
+        k_mutex_unlock(&rt_lock);
+
+        if (rt.index >= rt.count) {
+            begin_finish(EM_REMOTE_OK, RT_FLUSH_MS);
+            return;
+        }
+        run_in(gap_time());
+        return;
+    }
+
+    if (!output_ok) {
+        LOG_DBG("rtype: job %u: profile %u is no longer the output", rt.job, target);
+        begin_finish(EM_REMOTE_ERR_OUTPUT_LOST, 0);
+        return;
+    }
+
+    uint32_t step = rt_steps[rt.index];
+    raise_zmk_keycode_state_changed_from_encoded(step, true, now);
+    rt.key_down = true;
+    rt.down_step = step;
+    run_in(hold_time());
+}
+
+static void rt_work_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    enum rt_phase phase = rt.phase;
+    bool cancel = rt.cancel;
+    int64_t due = rt.next_due;
+    k_mutex_unlock(&rt_lock);
+
+    int64_t now = k_uptime_get();
+
+    if (phase == PH_IDLE) {
+        return;
+    }
+
+    /* The last phase is never cut short: it is what lets the final report leave. */
+    if (phase != PH_FINISHING && cancel) {
+        LOG_DBG("rtype: job %u stopped", rt.job);
+        begin_finish(EM_REMOTE_ERR_CANCELLED, (phase == PH_TYPING) ? RT_FLUSH_MS : 0);
+        return;
+    }
+
+    /* Woken before the current wait was over (a cancel that came too late to matter). */
+    if (now < due) {
+        k_work_reschedule(&rt_work, K_MSEC(due - now));
+        return;
+    }
+
+    switch (phase) {
+    case PH_WAIT_CONFIRM:
+        LOG_DBG("rtype: job %u: the confirm key was not pressed in time", rt.job);
+        begin_finish(EM_REMOTE_ERR_NOT_CONFIRMED, 0);
+        break;
+    case PH_STARTING:
+        begin_switch();
+        break;
+    case PH_CONNECTING:
+        poll_connection(now);
+        break;
+    case PH_SETTLING:
+        LOG_DBG("rtype: job %u: typing %u keys", rt.job, rt.count);
+        set_phase(PH_TYPING);
+        type_next(now);
+        break;
+    case PH_TYPING:
+        type_next(now);
+        break;
+    case PH_FINISHING:
+        complete();
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---- Requests ------------------------------------------------------------------------ */
+
+static void stage_expiry_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    if (rt.phase == PH_IDLE && rt.staged > 0) {
+        LOG_DBG("rtype: %u keys were written but never started; erased", rt.staged);
+        wipe_steps();
+    }
+    k_mutex_unlock(&rt_lock);
+}
+
+enum em_remote_code em_remote_write(uint32_t offset, const uint32_t *steps, uint16_t count) {
+    enum em_remote_code ret = EM_REMOTE_OK;
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+
+    if (rt.phase != PH_IDLE) {
+        ret = EM_REMOTE_ERR_BUSY;
+        goto out;
+    }
+
+    /* Offset 0 starts over; anything else has to continue what is already held. */
+    if (offset != 0 && offset != rt.staged) {
+        ret = EM_REMOTE_ERR_BAD_SEQUENCE;
+        goto out;
+    }
+    if (offset + count > RT_MAX_STEPS) {
+        ret = EM_REMOTE_ERR_TOO_LONG;
+        goto out;
+    }
+    for (uint16_t i = 0; i < count; i++) {
+        if (!em_step_is_valid(steps[i])) {
+            ret = EM_REMOTE_ERR_INVALID_STEP;
+            goto out;
+        }
+    }
+
+    if (offset == 0) {
+        wipe_steps();
+    }
+    if (count > 0) {
+        memcpy(&rt_steps[offset], steps, 4 * (size_t)count);
+    }
+    rt.staged = offset + count;
+    k_work_reschedule(&stage_expiry_work, K_MSEC(RT_STAGE_KEEP_MS));
+
+out:
+    k_mutex_unlock(&rt_lock);
+    return ret;
+}
+
+static uint16_t delay_or_default(uint32_t requested_ms, uint16_t default_ms) {
+    if (requested_ms == 0) {
+        return default_ms;
+    }
+    return (uint16_t)MIN(requested_ms, RT_DELAY_LIMIT_MS);
+}
+
+enum em_remote_code em_remote_start(uint32_t profile, uint32_t step_count, uint32_t min_delay_ms,
+                                    uint32_t max_delay_ms, uint32_t *job) {
+    enum em_remote_code ret = EM_REMOTE_OK;
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+
+    if (rt.phase != PH_IDLE) {
+        /* The steps held belong to the job in progress; leave everything alone. */
+        k_mutex_unlock(&rt_lock);
+        return EM_REMOTE_ERR_BUSY;
+    }
+
+    if (step_count == 0 || step_count != rt.staged) {
+        ret = EM_REMOTE_ERR_BAD_SEQUENCE;
+    } else if (profile >= em_remote_port_profile_count()) {
+        ret = EM_REMOTE_ERR_INVALID_PROFILE;
+    } else if (!em_remote_port_profile_paired((uint8_t)profile)) {
+        ret = EM_REMOTE_ERR_NOT_PAIRED;
+    } else if (!em_remote_port_output_is_usb()) {
+        ret = EM_REMOTE_ERR_NOT_USB;
+    }
+
+    if (ret != EM_REMOTE_OK) {
+        /* A refused text is not kept around for a second try. */
+        wipe_steps();
+        k_mutex_unlock(&rt_lock);
+        return ret;
+    }
+
+    k_work_cancel_delayable(&stage_expiry_work);
+
+    rt.job++;
+    if (rt.job == 0) {
+        rt.job = 1;
+    }
+    rt.profile = (uint8_t)profile;
+    rt.count = rt.staged;
+    rt.typed = 0;
+    rt.index = 0;
+    rt.cancel = false;
+    rt.result = EM_REMOTE_OK;
+    rt.min_delay_ms = delay_or_default(min_delay_ms, CONFIG_ZMK_REMOTE_TYPE_MIN_DELAY_MS);
+    rt.max_delay_ms = delay_or_default(max_delay_ms, CONFIG_ZMK_REMOTE_TYPE_MAX_DELAY_MS);
+    if (rt.max_delay_ms < rt.min_delay_ms) {
+        rt.max_delay_ms = rt.min_delay_ms;
+    }
+    if (job != NULL) {
+        *job = rt.job;
+    }
+
+    if (IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM)) {
+        LOG_DBG("rtype: job %u accepted: %u keys for profile %u, waiting for the confirm key",
+                rt.job, rt.count, rt.profile);
+        rt.phase = PH_WAIT_CONFIRM;
+        run_in(CONFIG_ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS);
+    } else {
+        LOG_DBG("rtype: job %u accepted: %u keys for profile %u", rt.job, rt.count, rt.profile);
+        rt.phase = PH_STARTING;
+        run_in(RT_START_DELAY_MS);
+    }
+
+    k_mutex_unlock(&rt_lock);
+    return EM_REMOTE_OK;
+}
+
+enum em_remote_code em_remote_cancel(void) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    if (rt.phase == PH_IDLE) {
+        wipe_steps();
+    } else {
+        rt.cancel = true;
+        k_work_reschedule(&rt_work, K_NO_WAIT);
+    }
+    k_mutex_unlock(&rt_lock);
+    return EM_REMOTE_OK;
+}
+
+void em_remote_get_status(struct em_remote_status *status) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+
+    switch (rt.phase) {
+    case PH_WAIT_CONFIRM:
+        status->state = EM_REMOTE_STATE_WAITING_CONFIRM;
+        break;
+    case PH_STARTING:
+    case PH_CONNECTING:
+    case PH_SETTLING:
+        status->state = EM_REMOTE_STATE_CONNECTING;
+        break;
+    case PH_TYPING:
+        status->state = EM_REMOTE_STATE_TYPING;
+        break;
+    case PH_FINISHING:
+        status->state = EM_REMOTE_STATE_RESTORING;
+        break;
+    case PH_IDLE:
+    default:
+        status->state = EM_REMOTE_STATE_IDLE;
+        break;
+    }
+    status->job = rt.job;
+    status->last_result = rt.result;
+    status->profile = rt.profile;
+    status->steps_total = rt.count;
+    status->steps_typed = rt.typed;
+
+    k_mutex_unlock(&rt_lock);
+}
+
+void em_remote_confirm_pressed(void) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+
+    switch (rt.phase) {
+    case PH_WAIT_CONFIRM:
+        LOG_DBG("rtype: job %u confirmed", rt.job);
+        rt.phase = PH_STARTING;
+        run_in(0);
+        break;
+    case PH_STARTING:
+    case PH_CONNECTING:
+    case PH_SETTLING:
+    case PH_TYPING:
+        /* Pressed again while the job is under way: stop it. */
+        rt.cancel = true;
+        k_work_reschedule(&rt_work, K_NO_WAIT);
+        break;
+    default:
+        LOG_DBG("rtype: confirm key pressed with nothing waiting for it");
+        break;
+    }
+
+    k_mutex_unlock(&rt_lock);
+}
+
+/* ---- After a reset in mid-job --------------------------------------------------------- */
+
+static uint8_t reset_profile;
+static bool reset_select_usb;
+
+static void reset_restore_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    LOG_WRN("rtype: reset during a job; selecting profile %u again%s", reset_profile,
+            reset_select_usb ? " and USB as the output" : "");
+
+    if (reset_select_usb) {
+        em_remote_port_select_transport(false);
+    }
+    if (reset_profile < em_remote_port_profile_count()) {
+        em_remote_port_select_profile(reset_profile);
+    }
+#if IS_ENABLED(CONFIG_SETTINGS)
+    /* What was just selected is in storage only after ZMK's delayed save. */
+    k_work_reschedule(&marker_remove_work, K_MSEC(RT_MARKER_KEEP_MS));
+#endif
+}
+
+static K_WORK_DELAYABLE_DEFINE(reset_restore_work, reset_restore_handler);
+
+void em_remote_restore_after_reset(uint8_t profile, bool select_usb) {
+    reset_profile = profile;
+    reset_select_usb = select_usb;
+    k_work_schedule(&reset_restore_work, K_MSEC(RT_RESET_RESTORE_DELAY_MS));
+}

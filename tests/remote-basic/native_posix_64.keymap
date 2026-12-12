@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The whole job, start to finish. A client asks what the keyboard can do, writes five
+ * keys, and asks for them to be typed on Bluetooth profile 2. Nothing happens until the
+ * confirm key is pressed. Then the keyboard selects profile 2, waits for its host (here
+ * it connects 100 ms later), makes Bluetooth the output, types, and afterwards makes
+ * USB the output and profile 0 the selected profile again, as they were.
+ *
+ * Studio is locked throughout: the confirm key is the permission.
+ *
+ * Requests go in every 400 ms: status, write, start, then three more status requests.
+ * The confirm key goes down at t=1700 ms, so those three see the job waiting for the
+ * key (t=1600), putting things back (t=2000) and finished (t=2400).
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1700 ms; the test ends at t=2550 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,1500)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,800)
+    >;
+};

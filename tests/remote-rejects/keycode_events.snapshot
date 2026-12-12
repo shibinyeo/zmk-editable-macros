@@ -1,0 +1,67 @@
+emtest: seed slot 5 with 1 steps: status 0
+emtest: request 0, 7 bytes
+emtest: reply, 35 bytes
+emtest:   ab 0a 1f 1a 1d f2 06 1a 08 01 10 04 18 10 20 05 28 04 40 01 48 01 50 b0
+emtest:   ea 01 58 98 75 60 28 68 a0 01 ad
+emtest: request 1, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 01 1a 05 82 07 02 08 02 ad
+emtest: request 2, 16 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 02 1a 05 fa 06 02 08 02 ad
+emtest: request 3, 14 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 03 1a 05 fa 06 02 08 04 ad
+emtest: request 4, 26 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 04 1a 05 fa 06 02 08 03 ad
+emtest: request 5, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 05 1a 03 fa 06 00 ad
+emtest: request 6, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 06 1a 05 82 07 02 08 02 ad
+emtest: request 7, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 07 1a 05 82 07 02 08 02 ad
+emtest: request 8, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 08 1a 03 fa 06 00 ad
+emtest: request 9, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 09 1a 05 82 07 02 08 05 ad
+emtest: request 10, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 0a 1a 03 fa 06 00 ad
+emtest: request 11, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 0b 1a 05 82 07 02 08 06 ad
+emtest: request 12, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 0c 1a 03 fa 06 00 ad
+emtest: request 13, 19 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 0d 1a 03 fa 06 00 ad
+emtest: request 14, 13 bytes
+rtype: job 1 accepted: 4 keys for profile 2, waiting for the confirm key
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 0e 1a 05 82 07 02 10 01 ad
+emtest: request 15, 17 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 0f 1a 05 fa 06 02 08 01 ad
+emtest: request 16, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 10 1a 05 82 07 02 08 01 ad
+emtest: request 17, 9 bytes
+emtest: reply, 47 bytes
+emtest:   ab 0a 2b 08 11 1a 27 f2 06 24 08 01 10 04 18 10 20 05 28 04 40 01 48 01
+emtest:   50 b0 ea 01 58 98 75 60 28 68 a0 01 70 01 78 01 88 01 02 90 01 04 ad
+emtest: request 18, 9 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 12 1a 03 8a 07 00 ad
+rtype: job 1 stopped
+rtype: job 1 ended with code 9, 0 of 4 keys typed, output preference untouched, profile untouched
+emtest: request 19, 9 bytes
+emtest: reply, 48 bytes
+emtest:   ab 0a 2c 08 13 1a 28 f2 06 25 08 01 10 04 18 10 20 05 28 04 40 01 48 01
+emtest:   50 b0 ea 01 58 98 75 60 28 68 a0 01 78 01 80 01 09 88 01 02 90 01 04 ad

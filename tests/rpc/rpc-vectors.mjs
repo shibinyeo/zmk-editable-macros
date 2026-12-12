@@ -86,10 +86,95 @@ const raw = (description, coreBytes) => ({ raw: Uint8Array.from(coreBytes), desc
 
 function encodeRequest(requestId, req) {
   if (req.raw) {
-    // Request { request_id = 1; core = 3 { <raw bytes> } }
-    return Uint8Array.from([0x08, requestId, 0x1a, req.raw.length, ...req.raw]);
+    // Request { request_id = 1; core = 3 { <raw bytes> } }. A request id of zero is left
+    // out, as the generated encoder leaves it out.
+    return Uint8Array.from([...pbUint(1, requestId), ...pbBytes(3, [...req.raw])]);
   }
   return Request.encode({ requestId, ...req }).finish();
+}
+
+// ---- Protobuf by hand ---------------------------------------------------------------
+//
+// For what the generated client cannot express: requests it does not know (remote
+// typing, which the Studio application has no use for) and deliberately odd ones.
+
+function varint(value) {
+  const out = [];
+  let v = value >>> 0;
+  do {
+    let b = v & 0x7f;
+    v >>>= 7;
+    if (v) b |= 0x80;
+    out.push(b);
+  } while (v);
+  return out;
+}
+/** A varint field. Zero is left out, as proto3 does. */
+const pbUint = (field, value) => (value ? [...varint(field << 3), ...varint(value)] : []);
+const pbBytes = (field, body) => [...varint((field << 3) | 2), ...varint(body.length), ...body];
+const pbPacked = (field, values) => (values.length ? pbBytes(field, values.flatMap(varint)) : []);
+
+/** { field number: [values] }; numbers for varints, byte arrays for the rest. */
+function pbRead(bytes) {
+  const out = {};
+  let i = 0;
+  const readVarint = () => {
+    let shift = 0, value = 0;
+    for (;;) {
+      const b = bytes[i++];
+      value += (b & 0x7f) * 2 ** shift;
+      if (!(b & 0x80)) return value;
+      shift += 7;
+    }
+  };
+  while (i < bytes.length) {
+    const key = readVarint();
+    const field = Math.floor(key / 8);
+    let value;
+    if ((key & 7) === 0) value = readVarint();
+    else if ((key & 7) === 2) { const n = readVarint(); value = bytes.slice(i, i + n); i += n; }
+    else throw new Error(`unexpected protobuf wire type ${key & 7}`);
+    (out[field] ??= []).push(value);
+  }
+  return out;
+}
+
+// ---- Remote typing requests (core 110-113) --------------------------------------------
+
+const rt = {
+  status: () => raw("remoteTypeGetStatus", [...varint(110 << 3), 1]),
+  write: (offset, steps) =>
+    raw(`remoteTypeWrite: offset ${offset}, ${steps.length} steps`, pbBytes(111, [...pbUint(1, offset), ...pbPacked(2, steps)])),
+  start: (profile, stepCount, minDelay = 0, maxDelay = 0) =>
+    raw(
+      `remoteTypeStart: profile ${profile}, ${stepCount} steps` + (minDelay || maxDelay ? `, pauses ${minDelay}-${maxDelay} ms` : ""),
+      pbBytes(112, [...pbUint(1, profile), ...pbUint(2, stepCount), ...pbUint(3, minDelay), ...pbUint(4, maxDelay)])
+    ),
+  cancel: () => raw("remoteTypeCancel", [...varint(113 << 3), 1]),
+};
+
+const RT_CODES = ["OK", "ERR_BUSY", "ERR_BAD_SEQUENCE", "ERR_TOO_LONG", "ERR_INVALID_STEP", "ERR_INVALID_PROFILE", "ERR_NOT_PAIRED",
+  "ERR_NOT_USB", "ERR_NOT_CONFIRMED", "ERR_CANCELLED", "ERR_CONNECT_TIMEOUT", "ERR_OUTPUT_LOST"];
+const RT_STATES = ["IDLE", "WAITING_CONFIRM", "CONNECTING", "TYPING", "RESTORING"];
+const RT_REPLIES = { 110: "remoteTypeGetStatus", 111: "remoteTypeWrite", 112: "remoteTypeStart", 113: "remoteTypeCancel" };
+
+/** A remote typing reply as text, or undefined if the core reply is not one. */
+function describeRemoteReply(coreBytes) {
+  const core = pbRead(coreBytes);
+  const field = Object.keys(RT_REPLIES).find((f) => core[f]);
+  if (!field) return undefined;
+  const m = pbRead(core[field][0]);
+  const n = (f) => m[f]?.[0] ?? 0;
+  if (field !== "110") {
+    return `${RT_REPLIES[field]}: ${RT_CODES[n(1)] ?? n(1)}` + (n(2) ? `, job ${n(2)}` : "");
+  }
+  const bits = (mask) => "[" + [...Array(n(4)).keys()].filter((p) => mask & (1 << p)).join(" ") + "]";
+  return (
+    `${RT_REPLIES[field]}: ${RT_STATES[n(14)] ?? n(14)}, job ${n(15)} for profile ${n(17)}, ${n(19)} of ${n(18)} typed, last result ${RT_CODES[n(16)] ?? n(16)}; ` +
+    `output ${n(8) ? "USB" : "not USB"}, profile ${n(7)} selected, paired ${bits(n(5))}, connected ${bits(n(6))}; ` +
+    `confirm ${n(9) ? `required within ${n(10)} ms` : "not required"}, connect within ${n(11)} ms, pauses ${n(12)}-${n(13)} ms, ` +
+    `up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}`
+  );
 }
 
 // ---- The tests ----------------------------------------------------------------------
@@ -177,6 +262,99 @@ const TESTS = {
   ],
 };
 
+// ---- Remote typing ------------------------------------------------------------------------
+
+// Five keys: a shifted letter, a plain one, a shifted digit, Space (which encodes to a
+// framing byte) and Enter.
+const hello = [letter("h", MOD.LSFT), letter("i"), key(0x1e, MOD.LSFT), K.SPACE, K.ENTER];
+const two = [letter("o"), letter("k")];
+const sixteen = Array.from({ length: 16 }, (_, i) => letter("abcdefghijklmnop"[i]));
+
+Object.assign(TESTS, {
+  // interval 400 ms; the confirm key goes down at t=1700 ms (see the keymap)
+  "remote-basic": [
+    rt.status(),
+    rt.write(0, hello),
+    rt.start(2, hello.length),
+    rt.status(),
+    rt.status(),
+    rt.status(),
+  ],
+
+  // interval 50 ms; no key is pressed
+  "remote-rejects": [
+    rt.status(),
+    rt.start(2, 3), // nothing written
+    rt.write(5, [letter("a")]), // does not start at 0
+    rt.write(0, [0x00010030]), // not a key
+    rt.write(0, [...two, ...two, letter("x")]), // one more than this build's limit of 4
+    rt.write(0, two),
+    rt.start(2, 5), // not the count that was written; the refusal erases the text
+    rt.start(2, 2), // so this has nothing to type
+    rt.write(0, two),
+    rt.start(7, 2), // no such profile
+    rt.write(0, two),
+    rt.start(1, 2), // nothing paired there
+    rt.write(0, two),
+    rt.write(2, two), // continues the sequence
+    rt.start(2, 4), // accepted; now waiting for the confirm key
+    rt.write(0, two), // busy
+    rt.start(2, 4), // busy
+    rt.status(),
+    rt.cancel(),
+    rt.status(),
+  ],
+
+  // interval 50 ms
+  "remote-not-usb": [rt.status(), rt.write(0, two), rt.start(2, 2), rt.status()],
+
+  // interval 200 ms; confirm key at t=1500 ms and again at t=1900 ms
+  "remote-timeouts": [
+    rt.write(0, two),
+    rt.start(2, 2), // t=400: waits for a key that is not pressed
+    rt.status(),
+    rt.status(), // t=800: given up at t=700
+    rt.start(2, 2), // the text went with it
+    rt.write(0, two),
+    rt.start(2, 2), // t=1400: confirmed at t=1500, but the host never connects
+    rt.status(),
+    rt.status(), // t=1800: given up at t=1750
+  ],
+
+  // interval 400 ms; confirm key at t=1000 ms
+  "remote-drop": [rt.write(0, sixteen), rt.start(2, 16, 20, 20), rt.status(), rt.status(), rt.status()],
+
+  // interval 400 ms; confirm key at t=1000 ms and again at t=1350 ms
+  "remote-cancel": [rt.write(0, sixteen), rt.start(2, 16, 30, 30), rt.status(), rt.status(), rt.status()],
+
+  // interval 200 ms; Studio unlock key at t=700 ms
+  "remote-confirm-off": [
+    rt.status(),
+    rt.write(0, two), // locked
+    rt.start(2, 2), // locked
+    rt.write(0, two), // t=800
+    rt.start(2, 2), // t=1000: starts by itself a quarter of a second later
+    rt.status(),
+    rt.status(),
+    rt.status(),
+  ],
+
+  // interval 400 ms; confirm key at t=1000 ms
+  "remote-prefer-ble": [rt.write(0, two), rt.start(2, 2), rt.status(), rt.status()],
+
+  // interval 400 ms; confirm key at t=1000 ms
+  "remote-same-profile": [rt.write(0, two), rt.start(2, 2), rt.status(), rt.status()],
+
+  // interval 400 ms; confirm key at t=1000 ms and t=2200 ms
+  "remote-marker-kept": [
+    rt.write(0, two), rt.start(2, 2), rt.status(),
+    rt.write(0, two), rt.start(2, 2), rt.status(), rt.status(), rt.status(), rt.status(),
+  ],
+
+  // interval 400 ms
+  "remote-reset-restore": [rt.status(), rt.status(), rt.status(), rt.status()],
+});
+
 const EXPECTED_READBACK = { "rpc-roundtrip": { slot: 1, steps: signature }, "rpc-ringwrap": { slot: 0, steps: wrapSteps } };
 
 // ---- gen -----------------------------------------------------------------------------
@@ -193,10 +371,19 @@ function describe(req) {
 function generate() {
   for (const [name, requests] of Object.entries(TESTS)) {
     const frames = requests.map((req, id) => frame(encodeRequest(id, req)));
+    const byHand = requests.every((req) => req.raw);
     const lines = [
       "/*",
-      " * Generated by tests/rpc/rpc-vectors.mjs with the TypeScript Studio client's own",
-      " * encoder and framing. Do not edit; change the script and run `gen` again.",
+      ...(byHand
+        ? [
+            " * Generated by tests/rpc/rpc-vectors.mjs. The TypeScript Studio client does not know",
+            " * these requests, so that script encodes them by hand; the framing is the client's.",
+            " * Do not edit; change the script and run `gen` again.",
+          ]
+        : [
+            " * Generated by tests/rpc/rpc-vectors.mjs with the TypeScript Studio client's own",
+            " * encoder and framing. Do not edit; change the script and run `gen` again.",
+          ]),
       " *",
       ...requests.map((req, id) => ` * request ${id}: ${describe(req)}`),
       " */",
@@ -245,7 +432,11 @@ function decodeSnapshot(name) {
     }
     const rr = msg.requestResponse;
     let shown;
-    if (rr.meta) {
+    const top = pbRead(pbRead(payloads[0])[1][0]);
+    const remote = top[3] ? describeRemoteReply(top[3][0]) : undefined;
+    if (remote) {
+      shown = remote;
+    } else if (rr.meta) {
       shown = rr.meta.simpleError !== undefined ? `error ${errorConditionsToJSON(rr.meta.simpleError)}` : "no response";
     } else {
       const c = rr.core;

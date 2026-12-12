@@ -66,6 +66,96 @@ config ZMK_EDITABLE_MACRO_STUDIO_RPC
       is smaller than one macro write request, and ZMK v0.3 drops bytes (USB) or
       hangs (Bluetooth) when a request does not fit.
 
+# ---- Remote typing ----------------------------------------------------------------------
+#
+# Built only when the keymap includes <behaviors/remote_type.dtsi>.
+
+config ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM_ENABLED
+
+# A stand-in for the keyboard's USB and Bluetooth outputs, for the automated tests.
+config ZMK_REMOTE_TYPE_TEST_PORT
+    bool
+    default y
+    depends on DT_HAS_ZMK_REMOTE_TYPE_TEST_ENABLED
+
+config ZMK_REMOTE_TYPE
+    bool
+    default y
+    depends on ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM
+    depends on ZMK_EDITABLE_MACRO_STUDIO_RPC
+    depends on (ZMK_USB && ZMK_BLE) || ZMK_REMOTE_TYPE_TEST_PORT
+    help
+      Lets a ZMK Studio client that is connected over USB have the keyboard type a text
+      on one of its Bluetooth hosts: the keyboard selects that profile, waits for the
+      host, makes Bluetooth the output, types, and puts the profile and the output back.
+      The text is held in RAM for the duration and is never stored.
+
+if ZMK_REMOTE_TYPE
+
+config ZMK_REMOTE_TYPE_CONFIRM
+    bool "Wait for the confirm key before typing on another machine"
+    default y
+    help
+      A job waits until the `&rtype_confirm` key is pressed on the keyboard, and is
+      dropped if that does not happen in time. Because the key press is the permission,
+      jobs are accepted while ZMK Studio is locked.
+
+      Turned off, a job starts as soon as it is requested, and the requests need ZMK
+      Studio unlocked instead. If Studio locking is also compiled out, any program that
+      can open the keyboard's serial port can type on the other machines.
+
+config ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS
+    int "How long a job waits for the confirm key, in milliseconds"
+    default 30000
+    range 100 600000
+
+config ZMK_REMOTE_TYPE_MAX_STEPS
+    int "Maximum key taps in one text"
+    default 512
+    range 1 4096
+    help
+      Each step is one key tap and uses 4 bytes of RAM.
+
+config ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS
+    int "How long to wait for the Bluetooth host to connect, in milliseconds"
+    default 15000
+    range 100 45000
+    help
+      If the host has not connected by then, the job is given up and the profile is
+      selected back. Must be at least 5 seconds shorter than
+      CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE.
+
+config ZMK_REMOTE_TYPE_SETTLE_MS
+    int "Pause between the host connecting and the first key, in milliseconds"
+    default 500
+    range 0 10000
+    help
+      A host that has just reconnected needs a moment before it takes key reports.
+
+config ZMK_REMOTE_TYPE_TAP_MS
+    int "How long each key is held, in milliseconds (varied by half either way)"
+    default 40
+    range 2 500
+
+config ZMK_REMOTE_TYPE_MIN_DELAY_MS
+    int "Shortest pause between two keys, in milliseconds"
+    default 40
+    range 1 2000
+
+config ZMK_REMOTE_TYPE_MAX_DELAY_MS
+    int "Longest ordinary pause between two keys, in milliseconds"
+    default 160
+    range 1 2000
+    help
+      Pauses are picked at random between the shortest and this. About one key in
+      sixteen is followed by a longer pause, up to four times this value. A request
+      can ask for other values.
+
+endif # ZMK_REMOTE_TYPE
+
 # Test support, for the automated tests and first hardware bring-up only. Like the
 # behavior itself it is switched on by devicetree: a `zmk,editable-macro-test` node
 # seeds slots at start-up, and `zmk,behavior-editable-macro-test` adds a test behavior.

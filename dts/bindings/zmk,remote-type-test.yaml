@@ -1,0 +1,37 @@
+# Copyright (c) 2026 The zmk-editable-macros contributors
+# SPDX-License-Identifier: MIT
+
+description: |
+  Test support for remote typing: a stand-in for the keyboard's USB and Bluetooth
+  outputs, for the automated tests on a PC. Never present on a real keyboard; with
+  this node in the devicetree the real outputs are not used at all.
+
+compatible: "zmk,remote-type-test"
+
+properties:
+  profile-count:
+    type: int
+    default: 5
+  active-profile:
+    type: int
+    default: 0
+    description: The Bluetooth profile that is selected to begin with.
+  paired:
+    type: uint8-array
+    description: Profiles that have a host paired.
+  connected:
+    type: uint8-array
+    description: Profiles whose host is connected to begin with (they count as paired).
+  prefer-ble:
+    type: boolean
+    description: |
+      Bluetooth is the preferred transport to begin with. The output is then USB only
+      while the selected profile's host is not connected.
+  connect-after-ms:
+    type: int
+    description: |
+      A paired host connects this long after its profile is selected. Without this
+      property hosts never connect.
+  drop-after-ms:
+    type: int
+    description: A host that connected that way disconnects again this long afterwards.

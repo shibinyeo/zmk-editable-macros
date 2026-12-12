@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The host drops off in the middle of the text. ZMK then falls back to USB by itself,
+ * and what matters is that not one more key is typed: the rest of the text must not go
+ * into the computer on USB.
+ *
+ * Sixteen keys at about 30 ms each would take half a second; the host disconnects 150 ms
+ * after it connected. In the log, after "the output is now USB" no key is pressed any
+ * more. Then USB is made the preferred transport again and profile 0 is selected again.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+        drop-after-ms = <150>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Confirm key at t=1000 ms. Status at t=1200 (typing), 1600 and 2000 (over). */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1100)
+    >;
+};

@@ -1,0 +1,57 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The reset marker outlives the job, because ZMK stores what the job put back only some
+ * time later. Here that time is 1000 ms and the marker is kept for 1100 ms.
+ *
+ * Two jobs, the second one starting while the first one's marker is still there. The
+ * log shows: no "marker removed" after the first job; the second job saving its own
+ * marker; and one "marker removed", 1100 ms after the second job, not 1100 ms after
+ * the first, which would have taken the second job's marker away in mid-job.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connected = [02];
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Write at t=400 ms, start at t=800, confirm key at t=1000: the first job is over by
+ * t=1300, and its marker would go at about t=2350. Status at t=1200. The second text is
+ * written at t=1600 and started at t=2000; confirm key at t=2200, and that job lasts
+ * until about t=2450, across the moment the first marker would have gone. Status at
+ * t=2400, 2800, 3200 and 3600; the one removal comes at about t=3550. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,800)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1150)
+        ZMK_MOCK_PRESS(0,0,50) ZMK_MOCK_RELEASE(0,0,1650)
+    >;
+};

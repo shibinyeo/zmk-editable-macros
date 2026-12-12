@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * Every request that must be refused is refused, and none of them touches the output:
+ * the log shows no profile being selected and no transport being preferred.
+ *
+ * Only profile 2 has a host paired. In order: a start with nothing written; a write that
+ * does not begin at 0; a step that is not a key; a text one key too long; a start whose
+ * count is not what was written, which also erases the text, so the right count is then
+ * refused too; a profile that does not exist; a profile with nothing paired. Then a
+ * start that is accepted and waits for the confirm key, during which another write and
+ * another start are refused as busy. A cancel ends the job; nothing was switched.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &none &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <50>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Twenty requests are done by t=1000 ms. The confirm key is never pressed. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,600) ZMK_MOCK_RELEASE(0,1,50)
+    >;
+};

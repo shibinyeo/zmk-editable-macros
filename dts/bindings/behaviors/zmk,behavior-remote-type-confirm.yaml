@@ -1,0 +1,11 @@
+# Copyright (c) 2026 The zmk-editable-macros contributors
+# SPDX-License-Identifier: MIT
+
+description: |
+  The confirm key for remote typing. A job started over the Studio connection waits
+  for this key before the keyboard switches its output and types; pressing it again
+  while the job is under way stops the job. With nothing waiting, it does nothing.
+
+compatible: "zmk,behavior-remote-type-confirm"
+
+include: zero_param.yaml

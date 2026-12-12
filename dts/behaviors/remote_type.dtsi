@@ -1,0 +1,29 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * Include this from a keymap to turn remote typing on and to get its confirm key:
+ *
+ *     #include <behaviors/remote_type.dtsi>
+ *
+ *     ... bindings = <... &rtype_confirm ...>;
+ *
+ * Including it is what switches the feature on; without it nothing of it is built.
+ * Remote typing shares its key encoding and its Studio plumbing with editable macros,
+ * so this brings that file in too.
+ */
+
+#include <behaviors/editable_macro.dtsi>
+
+/ {
+    behaviors {
+        rtype_confirm: remote_type_confirm {
+            compatible = "zmk,behavior-remote-type-confirm";
+            #binding-cells = <0>;
+            display-name = "Remote Type Confirm";
+        };
+    };
+};

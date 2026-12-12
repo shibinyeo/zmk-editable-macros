@@ -1,0 +1,24 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * Shared by the remote typing tests: the feature itself, and a macro slot with contents
+ * to show that typing on another machine leaves macros alone. Each test adds a
+ * `zmk,remote-type-test` node that plays the keyboard's USB and Bluetooth outputs.
+ */
+
+#include <behaviors/remote_type.dtsi>
+
+/ {
+    emacro_test: emacro_test {
+        compatible = "zmk,editable-macro-test";
+
+        other {
+            slot = <5>;
+            steps = <A>;
+        };
+    };
+};
