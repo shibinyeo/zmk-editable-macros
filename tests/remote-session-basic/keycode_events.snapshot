@@ -1,0 +1,47 @@
+emtest: seed slot 5 with 1 steps: status 0
+rtype: session opened for 1800 seconds
+emtest: request 0, 7 bytes
+emtest: reply, 51 bytes
+emtest:   ab 0a 2f 1a 2d f2 06 2a 08 01 10 80 04 18 10 20 05 28 04 40 01 48 01 50
+emtest:   b0 ea 01 58 98 75 60 03 68 06 a0 01 04 a8 01 01 b8 01 07 c0 01 01 c8 01
+emtest:   88 0e ad
+emtest: request 1, 29 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
+emtest: request 2, 13 bytes
+rtype: job 1 accepted: 5 keys for profile 2, in the open session
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 02 1a 05 82 07 02 10 01 ad
+rtype: job 1: profile 2 wanted, profile 0 was selected
+rtport: select profile 2
+rtport: the host on profile 2 connected
+emacro: remote typing marker saved
+rtport: prefer Bluetooth
+rtport: the output is now Bluetooth profile 2
+rtype: job 1: profile 2 is connected and is the output
+rtype: job 1: typing 5 keys
+kp_pressed: usage_page 0x07 keycode 0x0B implicit_mods 0x02 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0B implicit_mods 0x02 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x1E implicit_mods 0x02 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x1E implicit_mods 0x02 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x2C implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x2C implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x28 implicit_mods 0x00 explicit_mods 0x00
+emtest: request 3, 9 bytes
+emtest: reply, 68 bytes
+emtest:   ab 0a 40 08 03 1a 3c f2 06 39 08 01 10 80 04 18 10 20 05 28 04 30 04 38
+emtest:   02 48 01 50 b0 ea 01 58 98 75 60 03 68 06 70 04 78 01 88 01 02 90 01 05
+emtest:   98 01 05 a0 01 04 a8 01 01 b8 01 07 c0 01 01 c8 01 87 0e ad
+rtport: prefer USB
+rtport: the output is now USB
+rtport: select profile 0
+rtype: job 1 ended with code 0, 5 of 5 keys typed, output back on USB, profile selected again
+emacro: remote typing marker removed
+emtest: request 4, 9 bytes
+emtest: reply, 66 bytes
+emtest:   ab 0a 3e 08 04 1a 3a f2 06 37 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest:   01 48 01 50 b0 ea 01 58 98 75 60 03 68 06 78 01 88 01 02 90 01 05 98 01
+emtest:   05 a0 01 04 a8 01 01 b8 01 07 c0 01 01 c8 01 86 0e ad

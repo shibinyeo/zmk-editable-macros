@@ -78,7 +78,7 @@ static K_WORK_DELAYABLE_DEFINE(drop_work, drop_handler);
 
 #endif
 
-#if DT_INST_NODE_HAS_PROP(0, usb_unplug_after_ms)
+#if DT_INST_NODE_HAS_PROP(0, usb_unplug_after_ms) || DT_INST_NODE_HAS_PROP(0, usb_unplug_at_ms)
 
 static void usb_unplug_handler(struct k_work *work) {
     ARG_UNUSED(work);
@@ -86,9 +86,28 @@ static void usb_unplug_handler(struct k_work *work) {
     usb_ready = false;
     LOG_DBG("rtport: the USB host went away");
     note_output();
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION)
+    /* On a keyboard, ZMK's USB event says so (em_remote_port_zmk.c). */
+    em_remote_usb_host_gone();
+#endif
 }
 
 static K_WORK_DELAYABLE_DEFINE(usb_unplug_work, usb_unplug_handler);
+
+#endif
+
+#if DT_INST_NODE_HAS_PROP(0, prefer_ble_at_ms)
+
+/* As when the output toggle key is pressed. */
+static void prefer_ble_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    LOG_DBG("rtport: Bluetooth is preferred from now on (as by the output toggle key)");
+    prefer_ble = true;
+    note_output();
+}
+
+static K_WORK_DELAYABLE_DEFINE(prefer_ble_work, prefer_ble_handler);
 
 #endif
 
@@ -187,6 +206,12 @@ static int em_remote_port_test_init(void) {
 #endif
     output_was_ble = output_ble();
     output_was_profile = active;
+#if DT_INST_NODE_HAS_PROP(0, usb_unplug_at_ms)
+    k_work_schedule(&usb_unplug_work, K_MSEC(DT_INST_PROP(0, usb_unplug_at_ms)));
+#endif
+#if DT_INST_NODE_HAS_PROP(0, prefer_ble_at_ms)
+    k_work_schedule(&prefer_ble_work, K_MSEC(DT_INST_PROP(0, prefer_ble_at_ms)));
+#endif
     return 0;
 }
 

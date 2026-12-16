@@ -62,6 +62,12 @@ BUILD_ASSERT(
         (int)EM_REMOTE_STATE_RESTORING == (int)zmk_core_RemoteTypeState_REMOTE_TYPE_STATE_RESTORING,
     "enum em_remote_state and zmk.core.RemoteTypeState have drifted apart");
 
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION) && !defined(zmk_core_RemoteTypeStatus_session_open_tag)
+#error "The Studio messages in this build cannot report a typing session. Use the \
+zmk-studio-messages fork at a commit that has RemoteTypeStatus.session_open, or set \
+CONFIG_ZMK_REMOTE_TYPE_SESSION=n."
+#endif
+
 /* See em_rpc.c: a request that does not fit ZMK v0.3's receive buffer is mishandled. */
 BUILD_ASSERT(CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE >= 256,
              "Remote typing needs CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE=256 or more");
@@ -77,6 +83,8 @@ BUILD_ASSERT(CONFIG_ZMK_STUDIO_RPC_RX_BUF_SIZE >= 256,
 /*
  * With a confirm key, that key press on the keyboard is what authorises a job, so the
  * requests are answered while Studio is locked; staging a text does nothing by itself.
+ * A typing session is the same permission given ahead, for a time, by another key press
+ * on the keyboard; it has nothing to do with Studio's lock and leaves it as it is.
  * With the confirm key turned off, nothing on the keyboard would stand between a
  * program on one host and another machine's keyboard input, so the requests then need
  * Studio unlocked, like every request that changes something.
@@ -131,6 +139,10 @@ static zmk_studio_Response remote_type_get_status(const zmk_studio_Request *req)
         .usb_host_connected = em_remote_port_usb_ready(),
         .target = (zmk_core_RemoteTypeTarget)job.target,
         .routes = EM_REMOTE_ROUTES,
+#ifdef zmk_core_RemoteTypeStatus_session_open_tag
+        .session_open = job.session_open,
+        .session_remaining_s = job.session_remaining_s,
+#endif
     };
 
     return RT_RESPONSE(remote_type_get_status, status);

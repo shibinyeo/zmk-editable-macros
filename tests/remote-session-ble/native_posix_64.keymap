@@ -1,0 +1,56 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * A session for a client on Bluetooth, with no cable for the jobs: the client's machine
+ * is the host of profile 0, and two texts in a row are typed on the host of profile 2
+ * without the confirm key. After each job profile 0 is selected again, which is where the
+ * session was opened, so the session holds for the second job. A third machine is on the
+ * USB cable.
+ *
+ * Requests go in every 500 ms: status, write, start, status, then write, start and two
+ * more status requests. A status request sent while a job has another profile selected
+ * is answered when the job is over, as in remote-ble-basic.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        prefer-ble;
+        connected = [00];
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &rtype_session &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <500>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Session key at t=250 ms; the test ends at t=4200 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,50)
+        ZMK_MOCK_PRESS(1,0,50) ZMK_MOCK_RELEASE(1,0,3900)
+    >;
+};

@@ -29,6 +29,9 @@ if(CONFIG_ZMK_BEHAVIOR_EDITABLE_MACRO)
   target_sources_ifdef(CONFIG_ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM app PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/behavior_remote_type_confirm.c)
 
+  target_sources_ifdef(CONFIG_ZMK_BEHAVIOR_REMOTE_TYPE_SESSION app PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/behavior_remote_type_session.c)
+
   if(CONFIG_ZMK_REMOTE_TYPE)
     target_sources(app PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/src/em_remote.c

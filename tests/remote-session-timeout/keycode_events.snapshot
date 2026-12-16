@@ -1,0 +1,90 @@
+emtest: seed slot 5 with 1 steps: status 0
+rtype: session opened for 1 seconds
+emtest: request 0, 7 bytes
+emtest: reply, 51 bytes
+emtest:   ab 0a 2e 1a 2c f2 06 29 08 01 10 80 04 18 10 20 05 28 04 40 01 48 01 50
+emtest:   ac ac 02 58 98 75 60 28 68 a0 01 a0 01 0a a8 01 01 b8 01 07 c0 01 01 c8
+emtest:   01 01 ad
+emtest: request 1, 59 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 01 1a 03 fa 06 00 ad
+emtest: request 2, 17 bytes
+rtype: job 1 accepted: 16 keys for profile 2, in the open session
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 02 1a 05 82 07 02 10 01 ad
+rtype: session closed: its time is up
+rtype: job 1: profile 2 wanted, profile 0 was selected
+rtport: select profile 2
+rtport: the host on profile 2 connected
+emacro: remote typing marker saved
+rtport: prefer Bluetooth
+rtport: the output is now Bluetooth profile 2
+rtype: job 1: profile 2 is connected and is the output
+rtype: job 1: typing 16 keys
+kp_pressed: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x04 implicit_mods 0x00 explicit_mods 0x00
+emtest: request 3, 9 bytes
+emtest: reply, 62 bytes
+emtest:   ab 0a 39 08 03 1a 35 f2 06 32 08 01 10 80 04 18 10 20 05 28 04 30 04 38
+emtest:   02 48 01 50 ac ac 02 58 98 75 60 28 68 a0 01 70 03 78 01 88 01 02 90 01
+emtest:   10 98 01 01 a0 01 0a a8 01 01 b8 01 07 ad
+kp_pressed: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x05 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x06 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x07 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x07 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x08 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x08 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x09 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x09 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0A implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0A implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0B implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0B implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0C implicit_mods 0x00 explicit_mods 0x00
+emtest: request 4, 17 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 04 1a 05 fa 06 02 08 01 ad
+kp_pressed: usage_page 0x07 keycode 0x0D implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0D implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0E implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0E implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x0F implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x0F implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x10 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x10 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x11 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x11 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x12 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x12 implicit_mods 0x00 explicit_mods 0x00
+kp_pressed: usage_page 0x07 keycode 0x13 implicit_mods 0x00 explicit_mods 0x00
+kp_released: usage_page 0x07 keycode 0x13 implicit_mods 0x00 explicit_mods 0x00
+emtest: request 5, 13 bytes
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 05 1a 05 82 07 02 08 01 ad
+rtport: prefer USB
+rtport: the output is now USB
+rtport: select profile 0
+rtype: job 1 ended with code 0, 16 of 16 keys typed, output back on USB, profile selected again
+emacro: remote typing marker removed
+emtest: request 6, 9 bytes
+emtest: reply, 60 bytes
+emtest:   ab 0a 37 08 06 1a 33 f2 06 30 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest:   01 48 01 50 ac ac 02 58 98 75 60 28 68 a0 01 78 01 88 01 02 90 01 10 98
+emtest:   01 10 a0 01 0a a8 01 01 b8 01 07 ad
+emtest: request 7, 17 bytes
+emtest: reply, 11 bytes
+emtest:   ab 0a 07 08 07 1a 03 fa 06 00 ad
+emtest: request 8, 13 bytes
+rtype: job 2 accepted: 2 keys for profile 2, waiting for the confirm key
+emtest: reply, 13 bytes
+emtest:   ab 0a 09 08 08 1a 05 82 07 02 10 02 ad
+rtype: job 2: the confirm key was not pressed in time
+rtype: job 2 ended with code 8, 0 of 2 keys typed, output preference untouched, profile untouched
+emtest: request 9, 9 bytes
+emtest: reply, 60 bytes
+emtest:   ab 0a 37 08 09 1a 33 f2 06 30 08 01 10 80 04 18 10 20 05 28 04 30 04 40
+emtest:   01 48 01 50 ac ac 02 58 98 75 60 28 68 a0 01 78 02 80 01 08 88 01 02 90
+emtest:   01 02 a0 01 0a a8 01 01 b8 01 07 ad

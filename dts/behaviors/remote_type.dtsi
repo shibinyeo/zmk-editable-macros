@@ -11,6 +11,9 @@
  *
  *     ... bindings = <... &rtype_confirm ...>;
  *
+ * `&rtype_session` is optional: a key that opens a typing session, during which jobs
+ * start without the confirm key. Leave it out of the keymap and no session can be opened.
+ *
  * Including it is what switches the feature on; without it nothing of it is built.
  * Remote typing shares its key encoding and its Studio plumbing with editable macros,
  * so this brings that file in too.
@@ -24,6 +27,12 @@
             compatible = "zmk,behavior-remote-type-confirm";
             #binding-cells = <0>;
             display-name = "Remote Type Confirm";
+        };
+
+        rtype_session: remote_type_session {
+            compatible = "zmk,behavior-remote-type-session";
+            #binding-cells = <0>;
+            display-name = "Remote Type Session";
         };
     };
 };

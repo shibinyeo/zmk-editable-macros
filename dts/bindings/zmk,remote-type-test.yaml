@@ -41,3 +41,11 @@ properties:
   usb-unplug-after-ms:
     type: int
     description: The USB host goes away this long after USB is made the preferred transport.
+  usb-unplug-at-ms:
+    type: int
+    description: The USB host goes away this long after start-up.
+  prefer-ble-at-ms:
+    type: int
+    description: |
+      Bluetooth becomes the preferred transport this long after start-up, as when the
+      output toggle key is pressed.

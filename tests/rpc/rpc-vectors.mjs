@@ -179,7 +179,8 @@ function describeRemoteReply(coreBytes) {
     `${RT_REPLIES[field]}: ${RT_STATES[n(14)] ?? n(14)}, job ${n(15)} for ${n(22) === 1 ? "the USB host" : `profile ${n(17)}`}, ${n(19)} of ${n(18)} typed, last result ${RT_CODES[n(16)] ?? n(16)}; ` +
     `output ${n(8) ? "USB" : "not USB"}, USB host ${n(21) ? "connected" : "absent"}, profile ${n(7)} selected, paired ${bits(n(5))}, connected ${bits(n(6))}; routes ${n(23)}; ` +
     `confirm ${n(9) ? `required within ${n(10)} ms` : "not required"}, connect within ${n(11)} ms, pauses ${n(12)}-${n(13)} ms, ` +
-    `keys held ${n(20)} ms, up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}`
+    `keys held ${n(20)} ms, up to ${n(2)} steps, ${n(3)} per write, protocol ${n(1)}; ` +
+    `session ${n(24) ? (n(25) ? `open, ${n(25)} s left` : "open, no time limit") : "not open"}`
   );
 }
 
@@ -426,6 +427,77 @@ Object.assign(TESTS, {
     rt.write(0, two),
     rt.start(1, 2), // nothing paired there
     rt.status(),
+  ],
+
+  // Typing sessions: the session key is pressed at t=250 ms in each of these.
+  // interval 500 ms; the confirm key is never pressed
+  "remote-session-basic": [
+    rt.status(), // a session is open
+    rt.write(0, hello),
+    rt.start(2, hello.length), // t=1500: starts by itself a quarter of a second later
+    rt.status(),
+    rt.status(), // finished, and the session is still open
+  ],
+
+  // interval 400 ms; confirm key at t=1750 ms, session key again at t=4550 ms
+  "remote-session-stop": [
+    rt.status(), // a session with no time limit
+    rt.write(0, sixteen),
+    rt.start(2, 16, 30, 30), // t=1200: job 1, stopped by the confirm key
+    rt.write(0, two), // busy
+    rt.status(), // t=2000: stopped; the session is still open
+    rt.write(0, two),
+    rt.start(2, 2, 5, 5), // t=2800: job 2 starts by itself
+    rt.status(), // t=3200: typed, and putting things back
+    rt.write(0, sixteen),
+    rt.start(2, 16, 30, 30), // t=4000: job 3, stopped by the session key
+    rt.write(0, two), // busy
+    rt.status(), // t=4800: stopped, and the session is closed
+    rt.write(0, two),
+    rt.start(2, 2), // t=5600: waits for the confirm key, which is not pressed
+    rt.status(), // t=6000: dropped at t=5900
+  ],
+
+  // interval 400 ms; the session closes by itself at t=1250 ms
+  "remote-session-timeout": [
+    rt.status(), // one second left
+    rt.write(0, sixteen),
+    rt.start(2, 16, 40, 40), // t=1200: still in the session
+    rt.status(), // t=1600: typing, and the session is closed
+    rt.write(0, two), // busy
+    rt.start(2, 2), // busy
+    rt.status(), // t=2800: typed to the end
+    rt.write(0, two),
+    rt.start(2, 2), // t=3600: waits for the confirm key, which is not pressed
+    rt.status(), // t=4000: dropped at t=3900
+  ],
+
+  // interval 500 ms; the client's host is on Bluetooth profile 0
+  "remote-session-ble": [
+    rt.status(), // a session is open
+    rt.write(0, hello),
+    rt.start(2, hello.length), // t=1500: job 1 starts by itself
+    rt.status(), // sent in mid-job, answered after it
+    rt.write(0, two),
+    rt.start(2, 2, 5, 5), // t=3000: job 2, in the same session
+    rt.status(), // sent in mid-job, answered after it
+    rt.status(),
+  ],
+
+  // interval 400 ms; the output is toggled to Bluetooth by hand at t=1000 ms
+  "remote-session-other-host": [
+    rt.status(), // a session is open, for the USB host
+    rt.write(0, two),
+    rt.start(2, 2), // t=1200: from the host of profile 0; waits for the confirm key
+    rt.status(), // t=1600: dropped at t=1500
+  ],
+
+  // interval 400 ms; the USB host goes away at t=1000 ms
+  "remote-session-usb-gone": [
+    rt.status(), // a session is open
+    rt.write(0, two),
+    rt.start(2, 2), // t=1200: waits for the confirm key, which is not pressed
+    rt.status(), // t=1600: dropped at t=1500
   ],
 });
 

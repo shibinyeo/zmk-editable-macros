@@ -12,7 +12,7 @@
  * A job walks through these phases on the system work queue, the context ZMK's own
  * output and profile keys run in:
  *
- *   wait for the confirm key (unless turned off)
+ *   wait for the confirm key (unless turned off, or a typing session is open)
  *   make the target the output: for a profile, select it, wait for its host to connect
  *   and prefer Bluetooth; for the USB host, prefer USB
  *   let the link settle
@@ -36,6 +36,9 @@
  *
  * The steps are a text someone chose not to store. They stay in RAM, are not logged,
  * and are erased when the job ends or when they were written but never started.
+ *
+ * The confirm key gives permission for one job. The session key gives it for every job
+ * until the session closes; see "Typing sessions" below.
  */
 
 #include <string.h>
@@ -126,6 +129,13 @@ static struct {
     uint16_t min_delay_ms;
     uint16_t max_delay_ms;
     int64_t next_due;
+    /* A typing session is open; see em_remote_session_key_pressed(). */
+    bool session;
+    /* When it closes by itself, as uptime in milliseconds; 0 if it has no time limit. */
+    int64_t session_ends;
+    /* Where the output was when it was opened: USB, or this Bluetooth profile's host. */
+    bool session_usb;
+    uint8_t session_profile;
 
     /* Touched only on the system work queue. */
     enum em_remote_code outcome;
@@ -592,6 +602,120 @@ static void rt_work_handler(struct k_work *work) {
     }
 }
 
+/* ---- Typing sessions ------------------------------------------------------------------ */
+
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION)
+
+/*
+ * A session is opened by the session key and by nothing else: no request can open one.
+ * It closes when the key is pressed again, when its time is up, and when the USB host
+ * goes away. It is kept in RAM only, so a reset closes it as well.
+ *
+ * A job that is under way when the time runs out, or when the USB host goes, was asked
+ * for while the session was open, and is typed to its end. The session key is different:
+ * it is the way to shut everything at once, so it stops the job too.
+ *
+ * A session belongs to one host: the one the keyboard was typing on when the key was
+ * pressed. ZMK answers Studio only on the output in use, so that host is the only one
+ * that can ask for a job, as long as the output stays there. If a request finds the
+ * output on another host (the output toggled, another profile selected), the session
+ * closes instead of passing to that host.
+ */
+
+#define RT_SESSION_MS ((int64_t)CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC * MSEC_PER_SEC)
+
+static void session_expiry_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(session_expiry_work, session_expiry_handler);
+
+/* Caller holds rt_lock. Goes by the clock, whether or not the expiry work has run. */
+static bool session_is_open(void) {
+    return rt.session && (rt.session_ends == 0 || k_uptime_get() < rt.session_ends);
+}
+
+/* Caller holds rt_lock. */
+static void close_session(const char *why) {
+    if (rt.session) {
+        rt.session = false;
+        rt.session_ends = 0;
+        k_work_cancel_delayable(&session_expiry_work);
+        LOG_DBG("rtype: session closed: %s", why);
+    }
+}
+
+/*
+ * Caller holds rt_lock, and no job is under way: a job moves the output itself, and
+ * puts it back before it ends. Called when a request comes in, which is when it matters
+ * whose request it is.
+ */
+static void close_session_if_output_moved(void) {
+    if (!rt.session) {
+        return;
+    }
+
+    bool usb = em_remote_port_output_is_usb();
+
+    if (usb != rt.session_usb || (!usb && em_remote_port_active_profile() != rt.session_profile)) {
+        close_session("the output is on another host now");
+    }
+}
+
+static void session_expiry_handler(struct k_work *work) {
+    ARG_UNUSED(work);
+
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    if (rt.session && rt.session_ends != 0) {
+        int64_t left = rt.session_ends - k_uptime_get();
+
+        if (left > 0) {
+            k_work_reschedule(&session_expiry_work, K_MSEC(left));
+        } else {
+            close_session("its time is up");
+        }
+    }
+    k_mutex_unlock(&rt_lock);
+}
+
+void em_remote_session_key_pressed(void) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+
+    bool under_way = rt.phase == PH_STARTING || rt.phase == PH_CONNECTING ||
+                     rt.phase == PH_SETTLING || rt.phase == PH_TYPING;
+
+    if (session_is_open() || under_way) {
+        /* Never opens a session while something is being typed: with a job under way
+         * the key only ever stops things. */
+        close_session("the session key was pressed");
+        if (under_way) {
+            rt.cancel = true;
+            k_work_reschedule(&rt_work, K_NO_WAIT);
+        }
+    } else {
+        rt.session = true;
+        rt.session_usb = em_remote_port_output_is_usb();
+        rt.session_profile = em_remote_port_active_profile();
+        if (RT_SESSION_MS > 0) {
+            rt.session_ends = k_uptime_get() + RT_SESSION_MS;
+            k_work_reschedule(&session_expiry_work, K_MSEC(RT_SESSION_MS));
+            LOG_DBG("rtype: session opened for %d seconds",
+                    CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC);
+        } else {
+            rt.session_ends = 0;
+            k_work_cancel_delayable(&session_expiry_work);
+            LOG_DBG("rtype: session opened, until the session key is pressed again");
+        }
+    }
+
+    k_mutex_unlock(&rt_lock);
+}
+
+void em_remote_usb_host_gone(void) {
+    k_mutex_lock(&rt_lock, K_FOREVER);
+    close_session("the USB host went away");
+    k_mutex_unlock(&rt_lock);
+}
+
+#endif /* IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION) */
+
 /* ---- Requests ------------------------------------------------------------------------ */
 
 static void stage_expiry_handler(struct k_work *work) {
@@ -713,8 +837,17 @@ enum em_remote_code em_remote_start(uint32_t target, uint32_t profile, uint32_t 
         *job = rt.job;
     }
 
-    const char *then =
-        IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM) ? ", waiting for the confirm key" : "";
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION)
+    close_session_if_output_moved();
+    bool in_session = session_is_open();
+#else
+    bool in_session = false;
+#endif
+    bool wait_confirm = IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM) && !in_session;
+
+    const char *then = wait_confirm ? ", waiting for the confirm key"
+                       : in_session ? ", in the open session"
+                                    : "";
     if (to_usb) {
         LOG_DBG("rtype: job %u accepted: %u keys for the USB host%s", rt.job, rt.count, then);
     } else {
@@ -722,7 +855,7 @@ enum em_remote_code em_remote_start(uint32_t target, uint32_t profile, uint32_t 
                 then);
     }
 
-    if (IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_CONFIRM)) {
+    if (wait_confirm) {
         rt.phase = PH_WAIT_CONFIRM;
         run_in(CONFIG_ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS);
     } else {
@@ -775,6 +908,25 @@ void em_remote_get_status(struct em_remote_status *status) {
     status->profile = rt.profile;
     status->steps_total = rt.count;
     status->steps_typed = rt.typed;
+
+    status->session_open = false;
+    status->session_remaining_s = 0;
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION)
+    if (rt.phase == PH_IDLE || rt.phase == PH_WAIT_CONFIRM) {
+        close_session_if_output_moved();
+    }
+    if (rt.session) {
+        /* One look at the clock for both, so that they cannot contradict each other. */
+        int64_t left = rt.session_ends - k_uptime_get();
+
+        if (rt.session_ends == 0) {
+            status->session_open = true;
+        } else if (left > 0) {
+            status->session_open = true;
+            status->session_remaining_s = (uint32_t)((left + MSEC_PER_SEC - 1) / MSEC_PER_SEC);
+        }
+    }
+#endif
 
     k_mutex_unlock(&rt_lock);
 }

@@ -2,7 +2,7 @@
 
 A ZMK module that adds macros whose key sequences are stored on the keyboard and can be changed without rebuilding or reflashing firmware. ZMK itself is not modified.
 
-**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Typing on a Bluetooth host for a client on USB (below) is in use on the keyboard too; the routes for a client on Bluetooth (typing on the USB host, or on another profile's host) are tested on a PC only so far. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
+**Status: in use on a TOTEM split keyboard.** Playback, storage and the Studio protocol are tested on a PC and on the keyboard. Typing on a Bluetooth host for a client on USB (below) is in use on the keyboard too; the routes for a client on Bluetooth (typing on the USB host, or on another profile's host) are tested on a PC only so far, and so are typing sessions. Macros are edited with a copy of ZMK Studio that has a macro editor added, or with a small terminal client; both speak the protocol described below. Stock ZMK Studio keeps working with firmware that includes this module, it just does not show the macros' contents.
 
 Built and tested against ZMK v0.3.0 (`edf5c0814f`).
 
@@ -102,10 +102,34 @@ Add the confirm key to the keymap:
 
 Pressed while a job waits, it starts the job; pressed while a job runs, it stops it. The feature is built when the keymap has that key, Studio support is on and the messages fork is used.
 
+### Typing sessions
+
+For a run of texts, one key press can stand for all the confirm key presses. Bind a second key:
+
+```dts
+&rtype_session
+```
+
+Pressed with nothing going on, it opens a typing session. Until the session closes, a job starts a quarter of a second after it is requested, without the confirm key. The session closes:
+
+- when the session key is pressed again, which also stops a job that is typing;
+- 30 minutes after the key press that opened it (`CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC`; 0 for no time limit);
+- when the USB host goes away: the cable pulled, or the host resetting the bus as it does when it restarts;
+- when a request finds the keyboard's output on another host than the one it was on when the session was opened (the output toggled, another profile selected): a session belongs to that one host;
+- at a reset, since a session is kept in RAM only.
+
+A job that is under way when the time is up, or when the USB host goes, is typed to its end. The confirm key still stops the job that is typing, and leaves the session open. With a job under way and no session, the session key stops the job and opens nothing.
+
+Only the key opens a session; no request can. The status request reports whether one is open and how many seconds it has left. ZMK Studio's lock is not involved: it stays as it is, and so does everything that needs Studio unlocked.
+
+**While a session is open, any program that can talk to the keyboard over the Studio connection can type on the other hosts.** That is the point of it, and the reason for the time limit. Leave `&rtype_session` out of the keymap, or set `CONFIG_ZMK_REMOTE_TYPE_SESSION=n`, and there are no sessions.
+
 | | Default | Kconfig |
 |---|---|---|
 | Confirm key required | yes | `CONFIG_ZMK_REMOTE_TYPE_CONFIRM` |
 | Wait for the confirm key | 30 s | `CONFIG_ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS` |
+| Typing sessions | yes, if a key is bound to `&rtype_session` | `CONFIG_ZMK_REMOTE_TYPE_SESSION` |
+| A session lasts | 30 min; 0 for no limit | `CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC` |
 | Wait for the host to connect | 15 s | `CONFIG_ZMK_REMOTE_TYPE_CONNECT_TIMEOUT_MS` |
 | Pause after it connects | 500 ms | `CONFIG_ZMK_REMOTE_TYPE_SETTLE_MS` |
 | Key held for | 20 to 60 ms | `CONFIG_ZMK_REMOTE_TYPE_TAP_MS` |
@@ -114,10 +138,10 @@ Pressed while a job waits, it starts the job; pressed while a job runs, it stops
 
 How it behaves:
 
-- **Four requests** on Studio's `core` subsystem, described in `core.proto` in the messages fork: status (which also lists the paired and connected profiles, whether a USB host is connected, and which of the two directions the firmware can do), write steps, start (which names the target), cancel. Steps are the same values macros use.
+- **Four requests** on Studio's `core` subsystem, described in `core.proto` in the messages fork: status (which also lists the paired and connected profiles, whether a USB host is connected, which of the two directions the firmware can do, and whether a typing session is open), write steps, start (which names the target), cancel. Steps are the same values macros use.
 - **Speed.** Each key gets its own random hold time and its own random pause. On average a keystroke takes the hold time, plus the mean of the shortest and longest pause, plus an eighth of the longest pause for the occasional longer one: 160 ms with the defaults, about 75 words a minute. The status reports the hold time and the default pauses so that a client can show the speed, and a start request can carry its own pauses.
 - **A request is refused** if a job is in progress; for a profile, if it does not exist or has no host paired, or if it is where the output already is (the client's own machine); for the USB host, if none is connected, or if USB is the output already (the USB host is then the client's own machine). A refused text is erased.
-- **Who may ask.** With the confirm key, the key press is the permission, and the requests work while Studio is locked. Without it (`CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n`) write, start and cancel need Studio unlocked.
+- **Who may ask.** With the confirm key, the key press is the permission, and the requests work while Studio is locked. A typing session is that permission given ahead by the session key. Without the confirm key (`CONFIG_ZMK_REMOTE_TYPE_CONFIRM=n`) write, start and cancel need Studio unlocked, and there are no sessions.
 - **Every end goes through one restore.** Finished, cancelled, the host not connecting in time, or the host no longer being the output: the job releases the key it holds, waits for the last report to leave, makes the earlier transport the preferred one again if it changed that, and selects the earlier profile again if it changed that. The output is checked before and after every key, so when the target drops off (the host disconnects, the cable is pulled) and ZMK falls back to the other transport, the rest of the text is not typed into the client's machine.
 - **A reset in mid-job is undone.** Before it changes the preferred transport (for a profile: once the host connects), the job stores a 3-byte marker (`emacro/rt`) with what to put back. At start-up a marker found there is acted on. The marker is removed only after ZMK's own delayed save has stored what the job put back.
 - **The text is not kept.** It is held in RAM, never logged, erased when the job ends, and erased after 30 seconds if it was written and not started.
@@ -179,6 +203,12 @@ The tests use ZMK's snapshot harness on `native_posix_64`, so they run on a PC. 
 | `remote-drop` | The host disconnects in mid-text: typing stops at once and everything is put back |
 | `remote-cancel` | The confirm key pressed again stops the job; the held key is released first |
 | `remote-confirm-off` | Without a confirm key the requests need Studio unlocked, and the job starts on its own |
+| `remote-session-basic` | After the session key a job starts without the confirm key; the status says a session is open and how long it has left, and the job does not close it |
+| `remote-session-stop` | In a session the confirm key stops the job and keeps the session; the session key stops the job and closes the session; after that a job waits for the confirm key again |
+| `remote-session-timeout` | A session closes when its time is up; a job asked for just before that is typed to its end |
+| `remote-session-usb-gone` | The USB host going away closes the session |
+| `remote-session-other-host` | A session opened with the output on USB closes when a request finds the output toggled to a Bluetooth host: it does not pass to that host |
+| `remote-session-ble` | A client on Bluetooth has two texts in a row typed on another profile's host in one session |
 | `remote-prefer-ble`, `remote-same-profile` | Only what the job changed is changed back: the transport preference, the profile, or both |
 | `remote-reset-restore` | A marker left by a reset in mid-job puts the output and the profile back at start-up |
 | `remote-long` | With the limit raised to 1024, a 600-step text written in 38 requests is typed complete and in order |

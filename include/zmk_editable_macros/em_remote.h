@@ -69,6 +69,10 @@ struct em_remote_status {
     uint8_t profile;
     uint16_t steps_total;
     uint16_t steps_typed;
+    /* A typing session is open: a job starts without the confirm key. */
+    bool session_open;
+    /* Seconds until it closes by itself; 0 if it has no time limit, or none is open. */
+    uint32_t session_remaining_s;
 };
 
 /* ---- Jobs (em_remote.c) ------------------------------------------------------------ */
@@ -104,6 +108,22 @@ void em_remote_get_status(struct em_remote_status *status);
  * connecting or typing is stopped. Call from the system work queue.
  */
 void em_remote_confirm_pressed(void);
+
+/**
+ * The session key was pressed. With nothing going on, it opens a typing session: until
+ * the session closes, a job starts without the confirm key. With a session open, or a
+ * job under way, it closes the session and stops the job. Call from the system work
+ * queue.
+ *
+ * A session also closes when its time is up (CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC)
+ * and when the USB host goes away; a job that is under way then is typed to its end.
+ * It belongs to the host the output was on when it was opened, and closes when a
+ * request finds the output on another host. It is kept in RAM only, so a reset closes it.
+ */
+void em_remote_session_key_pressed(void);
+
+/** The USB host went away: an open session closes. Call from the system work queue. */
+void em_remote_usb_host_gone(void);
 
 /* What a job has to prefer again when it ends; also the third byte of the reset marker. */
 #define EM_REMOTE_RESTORE_NONE 0

@@ -75,6 +75,11 @@ config ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM
     default y
     depends on DT_HAS_ZMK_BEHAVIOR_REMOTE_TYPE_CONFIRM_ENABLED
 
+config ZMK_BEHAVIOR_REMOTE_TYPE_SESSION
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_REMOTE_TYPE_SESSION_ENABLED
+
 # A stand-in for the keyboard's USB and Bluetooth outputs, for the automated tests.
 config ZMK_REMOTE_TYPE_TEST_PORT
     bool
@@ -105,7 +110,9 @@ config ZMK_REMOTE_TYPE_CONFIRM
     help
       A job waits until the `&rtype_confirm` key is pressed on the keyboard, and is
       dropped if that does not happen in time. Because the key press is the permission,
-      jobs are accepted while ZMK Studio is locked.
+      jobs are accepted while ZMK Studio is locked. While a typing session is open
+      (CONFIG_ZMK_REMOTE_TYPE_SESSION) the session key's press is that permission, and
+      jobs start without waiting.
 
       Turned off, a job starts as soon as it is requested, and the requests need ZMK
       Studio unlocked instead. If Studio locking is also compiled out, any program that
@@ -115,6 +122,35 @@ config ZMK_REMOTE_TYPE_CONFIRM_TIMEOUT_MS
     int "How long a job waits for the confirm key, in milliseconds"
     default 30000
     range 100 600000
+
+config ZMK_REMOTE_TYPE_SESSION
+    bool "Typing sessions: a key after which jobs start without the confirm key"
+    default y
+    depends on ZMK_BEHAVIOR_REMOTE_TYPE_SESSION && ZMK_REMOTE_TYPE_CONFIRM
+    help
+      The `&rtype_session` key opens a typing session. Until the session closes, a job
+      starts as soon as it is requested, without the confirm key: the one key press is
+      the permission for all of them. So for that time any program that can talk to the
+      keyboard over the Studio connection can type on the other machines.
+
+      The session closes when the key is pressed again (which also stops a job that is
+      typing), after CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC, when the USB host goes
+      away, and at a reset. Only the key opens one; no request can. ZMK Studio's own
+      lock is not involved and stays as it is.
+
+      Has no effect unless a key in the keymap is bound to `&rtype_session`.
+
+config ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC
+    int "How long a typing session stays open, in seconds"
+    default 1800
+    range 0 86400
+    depends on ZMK_REMOTE_TYPE_SESSION
+    help
+      Counted from the key press that opens the session, not from the last job. A job
+      that is under way when the time is up is typed to its end.
+
+      0 means no time limit: the session stays open until the session key is pressed
+      again, the USB host goes away or the keyboard is reset.
 
 config ZMK_REMOTE_TYPE_MAX_STEPS
     int "Maximum key taps in one text"

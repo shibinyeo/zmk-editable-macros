@@ -1,0 +1,13 @@
+# Copyright (c) 2026 The zmk-editable-macros contributors
+# SPDX-License-Identifier: MIT
+
+description: |
+  The session key for remote typing. It opens a typing session: until the session
+  closes, a job started over the Studio connection begins without the confirm key.
+  Pressed again, or while a job is typing, it closes the session and stops the job.
+  A session also closes by itself after CONFIG_ZMK_REMOTE_TYPE_SESSION_TIMEOUT_SEC,
+  when the USB host goes away, and at a reset.
+
+compatible: "zmk,behavior-remote-type-session"
+
+include: zero_param.yaml

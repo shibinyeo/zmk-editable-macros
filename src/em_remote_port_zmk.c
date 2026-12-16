@@ -16,6 +16,8 @@
 
 #include <zmk/ble.h>
 #include <zmk/endpoints.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/usb_conn_state_changed.h>
 #include <zmk/studio/rpc.h>
 #include <zmk/usb.h>
 
@@ -92,3 +94,32 @@ void em_remote_port_hold_ble_client(bool hold) {
         }
     }
 }
+
+#if IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION)
+
+/*
+ * A typing session closes when the USB host goes away: the cable pulled, or the host
+ * resetting the bus, as it does when it restarts. ZMK raises this event on the system
+ * work queue for every change of the USB connection. A host that only suspends still
+ * counts as there, and so does one that was never there: only a host that was there and
+ * no longer is closes the session.
+ */
+static int em_remote_usb_listener(const zmk_event_t *eh) {
+    static bool was_there;
+    const struct zmk_usb_conn_state_changed *ev = as_zmk_usb_conn_state_changed(eh);
+
+    if (ev != NULL) {
+        bool there = ev->conn_state == ZMK_USB_CONN_HID;
+
+        if (was_there && !there) {
+            em_remote_usb_host_gone();
+        }
+        was_there = there;
+    }
+    return ZMK_EV_EVENT_BUBBLE;
+}
+
+ZMK_LISTENER(em_remote_usb, em_remote_usb_listener);
+ZMK_SUBSCRIPTION(em_remote_usb, zmk_usb_conn_state_changed);
+
+#endif /* IS_ENABLED(CONFIG_ZMK_REMOTE_TYPE_SESSION) */

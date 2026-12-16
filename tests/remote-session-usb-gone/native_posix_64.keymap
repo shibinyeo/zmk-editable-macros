@@ -1,0 +1,54 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The USB host goes away while a session is open, and the session closes: whoever was
+ * given the permission is no longer there. Here the cable is pulled at t=1000 ms. A job
+ * asked for afterwards waits for the confirm key, which is not pressed.
+ *
+ * Requests go in every 400 ms: status (the session is open), write, start (t=1200 ms,
+ * after the cable was pulled) and status (t=1600 ms: the job was dropped at t=1500 ms).
+ * With no USB host the stand-in's output is Bluetooth profile 0, where nothing is
+ * connected, so the request for profile 2 is one from Bluetooth.
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+        usb-unplug-at-ms = <1000>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &rtype_session &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <400>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Session key at t=250 ms; the test ends at t=1800 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,50)
+        ZMK_MOCK_PRESS(1,0,50) ZMK_MOCK_RELEASE(1,0,1500)
+    >;
+};

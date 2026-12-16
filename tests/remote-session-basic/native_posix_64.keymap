@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 The zmk-editable-macros contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * A typing session. The session key is pressed once; from then on a job starts without
+ * the confirm key, which is never pressed in this test. The status says that a session
+ * is open and how long it has left, before the job and after it: the job does not close
+ * it. Studio is locked throughout, as with the confirm key.
+ *
+ * Requests go in every 500 ms: status, write, start, and two more status requests. The
+ * job starts by itself a quarter of a second after the start request (t=1750 ms), so
+ * those two see it putting things back (t=2000) and finished (t=2500).
+ */
+
+#include "../common.dtsi"
+#include "../rpc/studio.dtsi"
+#include "../rpc/remote.dtsi"
+
+/ {
+    remote_type_test {
+        compatible = "zmk,remote-type-test";
+        paired = [02];
+        connect-after-ms = <100>;
+    };
+
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <&rtype_confirm &none &rtype_session &none>;
+        };
+    };
+};
+
+&emacro_test {
+    rpc-frame-interval-ms = <500>;
+};
+
+#include "frames.dtsi"
+
+/* The mock keyboard waits the first event's delay twice (before it and after it), so
+ * every list starts with a key that does nothing; after that, each delay is the time
+ * until the next event. */
+/* Session key at t=250 ms; the test ends at t=2800 ms. */
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,1,100) ZMK_MOCK_RELEASE(0,1,50)
+        ZMK_MOCK_PRESS(1,0,50) ZMK_MOCK_RELEASE(1,0,2500)
+    >;
+};
